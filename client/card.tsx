@@ -82,14 +82,14 @@ function cardPalette({ colors }: CardProps["theme"]) {
 function useDisclosure(expanded: boolean) {
   const reduceMotion = useReduceMotion();
   const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
-  const [mounted, setMounted] = useState(expanded);
+  const [visible, setVisible] = useState(expanded);
   const [height] = useState(() => new Animated.Value(0));
   const [contentHeight, setHeight] = useState<number>();
   const initialLayout = useRef(true);
 
   useLayoutEffect(() => {
     const toValue = expanded ? 1 : 0;
-    if (expanded) setMounted(true);
+    if (expanded) setVisible(true);
     if (reduceMotion) {
       progress.setValue(toValue);
       return;
@@ -107,10 +107,7 @@ function useDisclosure(expanded: boolean) {
   useLayoutEffect(() => {
     if (target === undefined) return;
     function finish() {
-      if (!expanded) {
-        setMounted(false);
-        setHeight(undefined);
-      }
+      if (!expanded) setVisible(false);
     }
     if (reduceMotion || initialLayout.current) {
       initialLayout.current = false;
@@ -128,10 +125,12 @@ function useDisclosure(expanded: boolean) {
   }, [expanded, height, reduceMotion, target]);
 
   return {
-    mounted,
+    visible,
     reduceMotion,
     setHeight,
-    bodyStyle: initialLayout.current || reduceMotion ? undefined : { height },
+    bodyStyle: !visible
+      ? { height: 0, ...Platform.select({ web: { visibility: "hidden" } }) }
+      : initialLayout.current || reduceMotion ? undefined : { height },
     rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }),
   };
 }
@@ -153,7 +152,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   const [loaded, setLoaded] = useState<{ snapshot: Snapshot; document: string } | null>(null);
   const [frameReady, setFrameReady] = useState(false);
   const [error, setError] = useState("");
-  const closingReceipt = viewingReceipt && !expanded;
+  const [showLoading, setShowLoading] = useState(false);
   const firstRead = useRef(true);
   const saveTail = useRef<Promise<void>>(Promise.resolve());
   const saveSequence = useRef(0);
@@ -163,12 +162,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   currentAppearance.current = appearance;
 
   useEffect(() => {
-    if (!disclosure.mounted) {
-      setLoaded(null);
-      setFrameReady(false);
-      return;
-    }
-    if (closingReceipt) return;
+    if (viewingReceipt) return;
     let active = true;
     setLoaded(null);
     setFrameReady(false);
@@ -194,11 +188,6 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
           return;
         }
       }
-      if (viewingReceipt) {
-        if (snapshot.receipt) setReceipt(snapshot.receipt);
-        setLoaded({ snapshot, document: "" });
-        return;
-      }
       setLoaded({
         snapshot, document: buildDocument(
           snapshot.html, snapshot.state, snapshot.current, snapshot.stateModelContext, currentAppearance.current, snapshot.bindings,
@@ -211,13 +200,23 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
       active = false;
       clearTimeout(timer);
     };
-  }, [agentId, identity, attempt, disclosure.mounted, viewingReceipt, closingReceipt]);
+  }, [agentId, identity, attempt, viewingReceipt]);
+
+  const loading = expanded && !viewingReceipt && !frameReady && !error;
+  useEffect(() => {
+    if (!loading) {
+      setShowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoading(true), 180);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   useEffect(() => {
-    if (!expanded || viewingReceipt || !loaded || frameReady || error) return;
+    if (viewingReceipt || !loaded || frameReady || error) return;
     const timer = setTimeout(() => setError("卡片加载超时。请重试。"), 30_000);
     return () => clearTimeout(timer);
-  }, [expanded, viewingReceipt, loaded, frameReady, error]);
+  }, [viewingReceipt, loaded, frameReady, error]);
 
   function onSent(message: ConfirmedMessage) {
     setReceipt(message);
@@ -255,7 +254,10 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
     }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
         accessibilityLabel={[expanded ? "收起" : "展开", title, status, summary].filter(Boolean).join("，")}
-        onPress={() => setExpanded((open) => !open)}
+        onPress={() => {
+          if (viewingReceipt && loaded?.document) setLoaded({ snapshot: loaded.snapshot, document: "" });
+          setExpanded((open) => !open);
+        }}
         style={({ pressed }) => ({
           minHeight: compact ? 48 : 52, paddingHorizontal: inset, paddingVertical: 6,
           justifyContent: "center", outlineOffset: -3,
@@ -285,11 +287,11 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
         </View>
         {compact && summaryText && <View style={{ marginLeft: 28, marginTop: 2 }}>{summaryText}</View>}
       </Pressable>
-      {disclosure.mounted && (
+      {(disclosure.visible || !viewingReceipt) && (
         <Animated.View style={[{ overflow: "hidden", pointerEvents: expanded ? "auto" : "none" }, disclosure.bodyStyle]}
           aria-hidden={!expanded} importantForAccessibility={expanded ? "auto" : "no-hide-descendants"}>
           <View style={{ flexShrink: 0 }} onLayout={(event) => disclosure.setHeight(event.nativeEvent.layout.height)}>
-            {viewingReceipt && receipt && !(closingReceipt && loaded?.document)
+            {viewingReceipt && receipt && !loaded?.document
               ? <View style={{
                   paddingHorizontal: inset, paddingVertical: 12, flexDirection: compact ? "column" : "row",
                   alignItems: compact ? "flex-start" : "center", gap: 8,
@@ -312,13 +314,13 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
                           <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text>
                           <Button label="重试" action={retry} color={palette.success} />
                         </View>
-                      : !loaded || !frameReady ? <PreviewLoading {...palette} fontSize={label} reduceMotion={disclosure.reduceMotion} /> : null}
+                      : loading && showLoading ? <PreviewLoading {...palette} fontSize={label} reduceMotion={disclosure.reduceMotion} /> : null}
                   {canDisplay && loaded && !error && (
                     <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset, opacity: 0, pointerEvents: "none",
                         ...Platform.select({ web: { visibility: "hidden" } }),
                       }}
                       accessibilityElementsHidden={!frameReady} importantForAccessibility={frameReady ? "auto" : "no-hide-descendants"}>
-                      <LiveFrame key={attempt} agentId={agentId} card={card} theme={theme} appearance={appearance}
+                      <LiveFrame key={attempt} expanded={expanded} agentId={agentId} card={card} theme={theme} appearance={appearance}
                         document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
                         onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
                           const sequence = ++saveSequence.current;
@@ -337,8 +339,8 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   );
 }
 
-function LiveFrame({ agentId, card, theme, appearance, document, current, conversationTitle, onLoad, onError, queueSave, onSent }: {
-  appearance: ReturnType<typeof frameTheme>;
+function LiveFrame({ expanded, agentId, card, theme, appearance, document, current, conversationTitle, onLoad, onError, queueSave, onSent }: {
+  expanded: boolean; appearance: ReturnType<typeof frameTheme>;
   agentId: string; card: Reference; theme: CardProps["theme"]; document: string; current: boolean;
   conversationTitle: string; onLoad: () => void; onError: (error: string) => void;
   queueSave: (work: () => Promise<boolean>) => void;
@@ -393,7 +395,7 @@ function LiveFrame({ agentId, card, theme, appearance, document, current, conver
       });
       return;
     }
-    if (waiting.current) return reply(id, false);
+    if (!expanded || waiting.current) return reply(id, false);
     const message = type === "send" ? followUp.safeParse(payload) : null;
     const link = type === "external" ? externalLink.safeParse(payload) : null;
     if (link?.success) {
