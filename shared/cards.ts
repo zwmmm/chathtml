@@ -1,0 +1,47 @@
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+
+export const htmlLimit = 1_000_000;
+export const stateLimit = 16 * 1024;
+export const cardId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
+export const reference = z.strictObject({
+  id: cardId,
+  version: z.number().int().positive(),
+  key: z.string().regex(/^[a-f0-9]{64}$/),
+  title: z.string().trim().min(1).max(250).optional(),
+  mode: z.literal("wide").optional(),
+});
+export type Reference = z.infer<typeof reference>;
+
+export const stateInput = z.strictObject({
+  modelContent: z.json().optional(),
+  privateContent: z.json().optional(),
+});
+export const state = stateInput.required();
+export type State = z.infer<typeof state>;
+
+export const followUp = z.strictObject({
+  prompt: z.string().min(1).max(16_384).refine((text) => text.trim().length > 0),
+  title: z.string().max(250).optional(),
+});
+const address = z.strictObject({ agentId: z.string().min(1).max(256), card: reference });
+const accepted = z.object({ ok: z.literal(true) });
+
+export const readCard = defineRpc({
+  name: "chathtml.read",
+  input: address,
+  output: z.object({ html: z.string(), state: state.nullable(), current: z.boolean(), stateModelContext: z.boolean() }),
+});
+export const saveState = defineRpc({
+  name: "chathtml.save",
+  input: address.extend({ state: stateInput }),
+  output: accepted,
+});
+export const sendFollowUp = defineRpc({
+  name: "chathtml.send",
+  input: address.extend({
+    requestId: z.uuid(),
+    message: followUp,
+  }),
+  output: accepted,
+});

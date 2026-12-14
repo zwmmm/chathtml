@@ -1,0 +1,60 @@
+import type { PluginTimelineTransformResult } from "@getpaseo/plugin";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
+import { reference } from "../shared/cards";
+
+export function transformReply(text: string, phase: "streaming" | "complete"): PluginTimelineTransformResult | undefined {
+  if (phase !== "complete" || !text.includes("::chathtml{")) return;
+  const blocks = fromMarkdown(text, {
+    extensions: [gfm()],
+    mdastExtensions: [gfmFromMarkdown()],
+  }).children;
+  const definitions = blocks.flatMap((block) => {
+    if (block.type !== "definition" || !block.position) return [];
+    return [{ start: block.position.start.offset ?? 0, text: text.slice(block.position.start.offset, block.position.end.offset) }];
+  });
+  const items: PluginTimelineTransformResult["items"] = [];
+  let previous = 0;
+  function addMarkdown(end: number) {
+    const chunk = text.slice(previous, end);
+    if (!chunk.trim()) return;
+    const missing = definitions.filter((definition) => definition.start < previous || definition.start >= end);
+    items.push({
+      type: "plugin", kind: "markdown", version: 1,
+      data: { text: missing.length ? chunk + "\n\n" + missing.map((definition) => definition.text).join("\n") : chunk },
+    });
+  }
+
+  for (const block of blocks) {
+    if (block.type !== "paragraph" || !block.position) continue;
+    const start = block.position.start.offset;
+    const end = block.position.end.offset;
+    if (start === undefined || end === undefined) continue;
+    const lines = /(?:^|\r?\n)( {0,3}::chathtml(\{[^\r\n]+\})[ \t]*)(?=\r?\n|$)/g;
+    for (const match of text.slice(start, end).matchAll(lines)) {
+      const offset = start + match.index + match[0].length - match[1].length;
+      const lineStart = offset === 0 ? 0 : text.lastIndexOf("\n", offset - 1) + 1;
+      if (!/^ {0,3}$/.test(text.slice(lineStart, offset))) continue;
+      if (!/^[ \t]*(?:\r?\n|$)/.test(text.slice(offset + match[1].length))) continue;
+      const startsInText = block.children.some((child) =>
+        child.type === "text" &&
+        (child.position?.start.offset ?? Infinity) <= offset &&
+        (child.position?.end.offset ?? -1) > offset);
+      if (!startsInText) continue;
+      try {
+        const card = reference.safeParse(JSON.parse(match[2]));
+        if (!card.success) continue;
+        addMarkdown(lineStart);
+        items.push({ type: "plugin", kind: "card", version: 1, data: card.data });
+        previous = offset + match[1].length;
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+    }
+  }
+
+  if (items.length === 0) return;
+  addMarkdown(text.length);
+  return { items };
+}

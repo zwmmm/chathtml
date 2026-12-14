@@ -1,19 +1,25 @@
-import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
-import { GreetingScreen } from "./client/greeting";
+import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { Markdown } from "@getpaseo/plugin/client/ui";
+import { z } from "zod";
+import { ChatCard } from "./client/card";
+import { transformReply } from "./client/references";
+import { reference } from "./shared/cards";
 
-function GreetingItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
-  return (
-    <SidebarRow
-      icon="MessageCircle"
-      active={currentScreen?.screenId === "greeting"}
-      onPress={() => openScreen({ screenId: "greeting" })}
-    />
-  );
+function ReplyMarkdown({ item }: PluginTimelineItemProps<{ text: string }>) {
+  return <Markdown>{item.data.text}</Markdown>;
 }
 
 export default function contribute(client: PluginClientContext) {
-  client.addScreen({ id: "greeting", title: "Greeting", Component: GreetingScreen });
-  client.addSidebarHeaderItem({ id: "greeting", title: "Greeting", Component: GreetingItem });
-  return () => {};
+  const cleanups = [
+    client.addTimelineRenderer({ kind: "card", version: 1, schema: reference, Component: ChatCard }),
+    client.addTimelineRenderer({
+      kind: "markdown", version: 1, schema: z.object({ text: z.string() }), Component: ReplyMarkdown,
+    }),
+    client.addTimelineTransformer({
+      id: "chathtml-reference",
+      query: { itemType: "assistant_message" },
+      transform: ({ item, phase }) => transformReply(item.text, phase),
+    }),
+  ];
+  return () => { for (const cleanup of cleanups) void cleanup(); };
 }
