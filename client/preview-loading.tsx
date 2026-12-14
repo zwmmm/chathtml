@@ -2,11 +2,7 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Text, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 
-export function PreviewLoading({ surface, subtle, secondary, fontSize }: {
-  surface: string; subtle: string; secondary: string; fontSize: number;
-}) {
-  const [position] = useState(() => new Animated.Value(0));
-  const [width, setWidth] = useState(0);
+export function useReduceMotion() {
   const [reduceMotion, setReduceMotion] = useState(true);
   useEffect(() => {
     let active = true;
@@ -14,6 +10,14 @@ export function PreviewLoading({ surface, subtle, secondary, fontSize }: {
     const listener = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
     return () => { active = false; listener?.remove(); };
   }, []);
+  return reduceMotion;
+}
+
+export function PreviewLoading({ surface, subtle, secondary, fontSize, reduceMotion }: {
+  surface: string; subtle: string; secondary: string; fontSize: number; reduceMotion: boolean;
+}) {
+  const [position] = useState(() => new Animated.Value(0));
+  const [width, setWidth] = useState(0);
   useEffect(() => {
     if (reduceMotion || !width) return;
     const animation = Animated.loop(Animated.timing(position, {

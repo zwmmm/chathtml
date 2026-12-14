@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Image, Platform, Pressable, Text, View } from "react-native";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Animated, Easing, Image, Platform, Pressable, Text, View } from "react-native";
 import { openExternalUrl, useRpc, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { HtmlFrame, Icon, Modal, copyText, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import type { RpcOutput } from "@getpaseo/plugin";
 import { z } from "zod";
 import { followUp, readCard, saveState, sendFollowUp, stateInput, type ConfirmedMessage, type DeliveryStatus, type Reference } from "../shared/cards";
 import { buildDocument, frameTheme } from "./document";
-import { PreviewLoading } from "./preview-loading";
+import { PreviewLoading, useReduceMotion } from "./preview-loading";
 
 const request = z.strictObject({
   channel: z.literal("chathtml"),
@@ -79,6 +79,47 @@ function cardPalette({ colors }: CardProps["theme"]) {
   };
 }
 
+function useDisclosure(expanded: boolean) {
+  const reduceMotion = useReduceMotion();
+  const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
+  const [mounted, setMounted] = useState(expanded);
+  const [moving, setMoving] = useState(false);
+  const [height, setHeight] = useState(0);
+  const previous = useRef(expanded);
+
+  useLayoutEffect(() => {
+    const changed = previous.current !== expanded;
+    previous.current = expanded;
+    const toValue = expanded ? 1 : 0;
+    if (reduceMotion || !changed) {
+      progress.setValue(toValue);
+      setMounted(expanded);
+      setMoving(false);
+      return;
+    }
+    setMounted(true);
+    setMoving(true);
+    const animation = Animated.timing(progress, {
+      toValue, duration: expanded ? 190 : 160, easing: Easing.out(Easing.cubic),
+      useNativeDriver: false, isInteraction: false,
+    });
+    animation.start(({ finished }) => {
+      if (!finished) return;
+      setMoving(false);
+      setMounted(expanded);
+    });
+    return () => animation.stop();
+  }, [expanded, progress, reduceMotion]);
+
+  return {
+    mounted,
+    reduceMotion,
+    setHeight,
+    bodyStyle: moving ? { height: Animated.multiply(progress, height), opacity: progress } : undefined,
+    rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }),
+  };
+}
+
 function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProps) {
   const read = useRpc(readCard);
   const readRef = useRef(read);
@@ -87,6 +128,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   const identity = useMemo(() => ({ id, version, key }), [id, version, key]);
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(true);
+  const disclosure = useDisclosure(expanded);
   const [viewingReceipt, setViewingReceipt] = useState(false);
   const [receipt, setReceipt] = useState<ConfirmedMessage | null>(null);
   const [saved, setSaved] = useState(false);
@@ -95,6 +137,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   const [loaded, setLoaded] = useState<{ snapshot: Snapshot; document: string } | null>(null);
   const [frameReady, setFrameReady] = useState(false);
   const [error, setError] = useState("");
+  const closingReceipt = viewingReceipt && !expanded;
   const firstRead = useRef(true);
   const saveTail = useRef<Promise<void>>(Promise.resolve());
   const saveSequence = useRef(0);
@@ -104,7 +147,12 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   currentAppearance.current = appearance;
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!disclosure.mounted) {
+      setLoaded(null);
+      setFrameReady(false);
+      return;
+    }
+    if (closingReceipt) return;
     let active = true;
     setLoaded(null);
     setFrameReady(false);
@@ -147,7 +195,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
       active = false;
       clearTimeout(timer);
     };
-  }, [agentId, identity, attempt, expanded, viewingReceipt]);
+  }, [agentId, identity, attempt, disclosure.mounted, viewingReceipt, closingReceipt]);
 
   useEffect(() => {
     if (!expanded || viewingReceipt || !loaded || frameReady || error) return;
@@ -189,12 +237,9 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
       alignSelf: "center", borderColor: palette.border, borderWidth: 1, borderRadius: 16,
       backgroundColor: palette.surface, overflow: "hidden",
     }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
         accessibilityLabel={[expanded ? "收起" : "展开", title, status, summary].filter(Boolean).join("，")}
-        onPress={() => {
-          setLoaded(null);
-          setExpanded(!expanded);
-        }}
+        onPress={() => setExpanded((open) => !open)}
         style={({ pressed }) => ({
           minHeight: compact ? 48 : 52, paddingHorizontal: inset, paddingVertical: 6,
           justifyContent: "center", outlineOffset: -3,
@@ -218,51 +263,60 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
             <Text accessibilityLiveRegion="polite"
               style={{ color: viewingReceipt ? palette.success : palette.secondary, fontSize: compact ? small : label }}>{status}</Text>
           </View>}
-          <Icon name={expanded ? "ChevronUp" : "ChevronDown"} size={18} color={palette.secondary} />
+          <Animated.View style={{ transform: [{ rotate: disclosure.rotate }] }}>
+            <Icon name="ChevronDown" size={18} color={palette.secondary} />
+          </Animated.View>
         </View>
         {compact && summaryText && <View style={{ marginLeft: 28, marginTop: 2 }}>{summaryText}</View>}
       </Pressable>
-      {expanded && (viewingReceipt && receipt
-        ? <View style={{
-            paddingHorizontal: inset, paddingVertical: 12, flexDirection: compact ? "column" : "row",
-            alignItems: compact ? "flex-start" : "center", gap: 8,
-          }}>
-            <View style={{ flexShrink: 1, flexGrow: 1 }}>
-              <Text style={{ color: palette.secondary, fontSize: small, marginBottom: 4 }}>已发送到{conversationTitle}</Text>
-              <Text selectable style={{ color: palette.text, fontSize: base, lineHeight: Math.round(base * 1.55) }}>{receipt.prompt}</Text>
-            </View>
-            {error ? <Button label="重试" action={retry} color={palette.success} /> : null}
-            {loaded && <Button label={loaded.snapshot.current ? "重新调整" : "查看卡片"} action={() => {
-              setLoaded(null);
-              setViewingReceipt(false);
-            }} color={palette.success} />}
-          </View>
-        : <View style={{ paddingHorizontal: inset, paddingVertical: 12 }}>
-            {!canDisplay
-              ? <Text style={{ color: palette.secondary }}>此客户端无法显示 HTML 卡片。</Text>
-              : error
-                ? <View style={{ alignItems: "flex-start", gap: 6 }}>
-                    <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text>
-                    <Button label="重试" action={retry} color={palette.success} />
+      {disclosure.mounted && (
+        <Animated.View style={[{ overflow: "hidden", pointerEvents: expanded ? "auto" : "none" }, disclosure.bodyStyle]}
+          aria-hidden={!expanded} importantForAccessibility={expanded ? "auto" : "no-hide-descendants"}>
+          <View onLayout={(event) => disclosure.setHeight(event.nativeEvent.layout.height)}>
+            {viewingReceipt && receipt && !(closingReceipt && loaded?.document)
+              ? <View style={{
+                  paddingHorizontal: inset, paddingVertical: 12, flexDirection: compact ? "column" : "row",
+                  alignItems: compact ? "flex-start" : "center", gap: 8,
+                }}>
+                  <View style={{ flexShrink: 1, flexGrow: 1 }}>
+                    <Text style={{ color: palette.secondary, fontSize: small, marginBottom: 4 }}>已发送到{conversationTitle}</Text>
+                    <Text selectable style={{ color: palette.text, fontSize: base, lineHeight: Math.round(base * 1.55) }}>{receipt.prompt}</Text>
                   </View>
-                : !loaded || !frameReady ? <PreviewLoading {...palette} fontSize={label} /> : null}
-            {canDisplay && loaded && !error && (
-              <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset, opacity: 0, pointerEvents: "none",
-                  ...Platform.select({ web: { visibility: "hidden" } }),
-                }}
-                accessibilityElementsHidden={!frameReady} importantForAccessibility={frameReady ? "auto" : "no-hide-descendants"}>
-                <LiveFrame key={attempt} agentId={agentId} card={card} theme={theme} appearance={appearance}
-                  document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
-                  onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
-                    const sequence = ++saveSequence.current;
-                    setSaved(false);
-                    saveTail.current = saveTail.current.then(async () => {
-                      if (await work() && saveSequence.current === sequence) setSaved(true);
-                    });
-                  }} onSent={onSent} />
-              </View>
-            )}
-          </View>)}
+                  {error ? <Button label="重试" action={retry} color={palette.success} /> : null}
+                  {loaded && <Button label={loaded.snapshot.current ? "重新调整" : "查看卡片"} action={() => {
+                    setLoaded(null);
+                    setViewingReceipt(false);
+                  }} color={palette.success} />}
+                </View>
+              : <View style={{ paddingHorizontal: inset, paddingVertical: 12 }}>
+                  {!canDisplay
+                    ? <Text style={{ color: palette.secondary }}>此客户端无法显示 HTML 卡片。</Text>
+                    : error
+                      ? <View style={{ alignItems: "flex-start", gap: 6 }}>
+                          <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text>
+                          <Button label="重试" action={retry} color={palette.success} />
+                        </View>
+                      : !loaded || !frameReady ? <PreviewLoading {...palette} fontSize={label} reduceMotion={disclosure.reduceMotion} /> : null}
+                  {canDisplay && loaded && !error && (
+                    <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset, opacity: 0, pointerEvents: "none",
+                        ...Platform.select({ web: { visibility: "hidden" } }),
+                      }}
+                      accessibilityElementsHidden={!frameReady} importantForAccessibility={frameReady ? "auto" : "no-hide-descendants"}>
+                      <LiveFrame key={attempt} agentId={agentId} card={card} theme={theme} appearance={appearance}
+                        document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
+                        onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
+                          const sequence = ++saveSequence.current;
+                          setSaved(false);
+                          saveTail.current = saveTail.current.then(async () => {
+                            if (await work() && saveSequence.current === sequence) setSaved(true);
+                          });
+                        }} onSent={onSent} />
+                    </View>
+                  )}
+                </View>}
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 }
