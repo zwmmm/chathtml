@@ -3,9 +3,12 @@ import { isAbsolute, join } from "node:path";
 import { defineAgentTool, type PluginHandlerContext, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { CardStore, registration } from "./server/cards";
+import { queueUnavailableBeforeSend } from "./server/delivery";
+import { sessionGuidance } from "./server/session";
+import { loadSkill } from "./server/skill";
+import { visualizeInventory } from "./server/visualize";
 import { cardId, readCard, saveState, sendFollowUp } from "./shared/cards";
 
-const intent = "Use text, Markdown or Mermaid by default. Existing artifacts, formal deliverables and reviews follow their existing workflow. Use ChatHTML only for an explicitly requested in-chat HTML preview when the active workflow permits it. Show each result once.";
 
 export default function contribute(server: PluginServerContext) {
   const home = process.env.PASEO_HOME;
@@ -57,12 +60,23 @@ export default function contribute(server: PluginServerContext) {
     await store.save(agentId, card, state);
     return { ok: true as const };
   });
-  server.handle(sendFollowUp, async ({ agentId, card, requestId, message }, context) => {
-    const agent = await conversation(agentId, context);
-    if (agent.archivedAt) throw new Error("Archived conversations are read-only.");
-    await store.send(agentId, card, requestId, message, (prompt, messageId) =>
-      agent.send(prompt, { messageId, activeTurnBehavior: "queue" }));
-    return { ok: true as const };
+  server.handle(sendFollowUp, async ({ agentId, card, requestId, message, attempt }, context) => {
+    const status = await store.send(agentId, card, requestId, message, async (prompt, messageId) => {
+      let agent;
+      try {
+        agent = await conversation(agentId, context);
+      } catch {
+        return "not_accepted";
+      }
+      if (agent.archivedAt) return "unavailable";
+      try {
+        await agent.send(prompt, { messageId, activeTurnBehavior: "queue" });
+        return "sent";
+      } catch (error) {
+        return queueUnavailableBeforeSend(error) ? "queue_unavailable" : "unknown";
+      }
+    }, attempt);
+    return { status };
   });
 
   const getState = defineAgentTool({
@@ -75,45 +89,57 @@ export default function contribute(server: PluginServerContext) {
     },
   });
 
+  const register = defineAgentTool({
+    name: "chathtml_register",
+    description: "Register a complete, self-contained HTML fragment with a unique root, less than 1 MB. Submit inline HTML or a relative HTML path. To use files, call with no arguments for the session directory. Print the returned reference exactly once on its own line in your final reply, outside Markdown code. On failure, answer normally.",
+    input: z.strictObject(registration.shape),
+    async execute(input, { agent }) {
+      if (input.path === undefined && input.html === undefined && Object.keys(input).length === 0) {
+        const directory = store.sourceDirectory(agent.id);
+        await mkdir(directory, { recursive: true, mode: 0o700 });
+        return { text: directory, structuredContent: { directory } };
+      }
+      try {
+        const card = await store.register(agent.id, input);
+        const reference = "::chathtml" + JSON.stringify(card);
+        return { text: reference, structuredContent: { reference } };
+      } catch (error) {
+        return { text: error instanceof Error ? error.message : "Card registration failed.", isError: true };
+      }
+    },
+  });
+
   const remove = server.addHook("agent.open.before", async ({ request }, { paseo }) => {
-    const capabilities = request.capabilities;
     if (request.purpose !== "interactive") return;
     stateReaders.delete(request.agentId);
-    if (!capabilities?.tools) return;
-    const allowed = (name: string) => !capabilities.disabledTools.includes(name);
+    const capabilities = request.capabilities;
+    if (!capabilities?.tools && !capabilities?.appendSystemPrompt) return;
+    const allowed = (name: string) => capabilities.tools && !capabilities.disabledTools.includes(name);
     const tools = [...request.tools];
     if (allowed(getState.name)) {
       tools.push(getState);
       stateReaders.add(request.agentId);
     }
-    const registerName = "chathtml_register";
-    if (!allowed(registerName)) return tools.length === request.tools.length ? undefined : { ...request, tools };
-    observe(paseo);
-    const register = defineAgentTool({
-      name: registerName,
-      description: intent + " Register a complete, self-contained HTML fragment with a unique root, less than 1 MB. Submit inline HTML or a relative HTML path. To use files, call with no arguments for the session directory. Print the returned reference exactly once on its own line in your final reply, outside Markdown code. On failure, answer normally.",
-      input: z.strictObject(registration.shape),
-      async execute(input, { agent }) {
-        if (input.path === undefined && input.html === undefined && Object.keys(input).length === 0) {
-          const directory = store.sourceDirectory(agent.id);
-          await mkdir(directory, { recursive: true, mode: 0o700 });
-          return { text: directory, structuredContent: { directory } };
-        }
-        try {
-          const card = await store.register(agent.id, input);
-          const reference = "::chathtml" + JSON.stringify(card);
-          return { text: reference, structuredContent: { reference } };
-        } catch (error) {
-          return { text: error instanceof Error ? error.message : "Card registration failed.", isError: true };
-        }
-      },
-    });
-    tools.push(register);
+    const canRegister = allowed(register.name);
+    if (canRegister) observe(paseo);
+    let skill = null;
+    if (allowed("chathtml_read_skill") ||
+        (capabilities.appendSystemPrompt && request.labels["chathtml/local-skill-readable"] === "true")) {
+      try {
+        const directory = (await paseo.config.get()).config.plugins?.chathtml?.path;
+        if (directory) skill = await loadSkill(directory, visualizeInventory);
+      } catch {
+        console.warn("ChatHTML could not validate its packaged Visualize bundle.");
+      }
+    }
+    const session = sessionGuidance(request, canRegister ? register : undefined, skill);
+    tools.push(...session.tools);
+    if (tools.length === request.tools.length && !session.guidance) return;
     return {
       ...request,
       tools,
-      ...(capabilities.appendSystemPrompt && {
-        appendSystemPrompt: [...(request.appendSystemPrompt ?? []), intent + " If needed, register the complete fragment with chathtml_register."],
+      ...(session.guidance && {
+        appendSystemPrompt: [...(request.appendSystemPrompt ?? []), session.guidance],
       }),
     };
   });

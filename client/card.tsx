@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { useRpc, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
-import { HtmlFrame, Modal, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
+import { HtmlFrame, Modal, copyText, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import type { RpcOutput } from "@getpaseo/plugin";
 import { z } from "zod";
-import { followUp, readCard, saveState, sendFollowUp, stateInput, type Reference } from "../shared/cards";
+import { followUp, readCard, saveState, sendFollowUp, stateInput, type DeliveryStatus, type Reference } from "../shared/cards";
 import { buildDocument, frameTheme } from "./document";
 
 const request = z.strictObject({
@@ -15,7 +15,7 @@ const request = z.strictObject({
 });
 const externalLink = z.strictObject({ href: z.url({ protocol: /^https?$/ }).max(2048) });
 type Confirmation =
-  | { id: number; type: "send"; message: z.infer<typeof followUp>; requestId: string }
+  | { id: number; type: "send"; message: z.infer<typeof followUp>; requestId: string; attempt: number }
   | { id: number; type: "external"; href: string };
 type CardProps = PluginTimelineItemProps<Reference>;
 type Snapshot = RpcOutput<typeof readCard>;
@@ -118,6 +118,7 @@ function LiveFrame({ agentId, card, theme, document, current, retry }: {
   const [busy, setBusy] = useState(false);
   const [frameError, setFrameError] = useState("");
   const [sendError, setSendError] = useState("");
+  const [delivery, setDelivery] = useState<DeliveryStatus | null>(null);
   const appearance = frameTheme(theme);
   const appearanceKey = JSON.stringify(appearance);
 
@@ -161,41 +162,73 @@ function LiveFrame({ agentId, card, theme, document, current, retry }: {
     if (link?.success) {
       waiting.current = { type: "external", id, href: link.data.href };
     } else if (current && message?.success) {
-      waiting.current = { type: "send", id, message: message.data, requestId: nonce() };
+      waiting.current = { type: "send", id, message: message.data, requestId: nonce(), attempt: 1 };
     } else {
       return reply(id, false, "请求无效或卡片已成为历史版本。");
     }
     setSendError("");
+    setDelivery(null);
     setDialog(waiting.current);
   }
 
-  function close(result: boolean) {
+  function close(result: boolean, error?: string) {
     const operation = waiting.current;
     waiting.current = null;
     setDialog(null);
-    if (operation) reply(operation.id, result);
+    if (operation) reply(operation.id, result, error);
+  }
+
+  function dismiss() {
+    if (confirming.current) return;
+    close(false, delivery === "unknown" ? "送达状态未知，请核对原会话及其队列。" : undefined);
   }
 
   async function confirm() {
     const operation = waiting.current;
-    if (!operation || confirming.current) return;
+    if (!operation || confirming.current || delivery === "unknown" || delivery === "unavailable") return;
     confirming.current = true;
     setBusy(true);
     setSendError("");
     try {
       if (operation.type === "send") {
-        await send({ agentId, card, requestId: operation.requestId, message: operation.message });
+        const { status } = await send({
+          agentId, card, requestId: operation.requestId, message: operation.message, attempt: operation.attempt,
+        });
+        if (status !== "sent") {
+          if (status === "not_accepted" || status === "queue_unavailable") operation.attempt++;
+          setDelivery(status);
+          return;
+        }
       } else {
         await Linking.openURL(operation.href);
       }
       close(true);
     } catch {
-      setSendError(operation.type === "send"
-        ? "发送未获确认。请检查原会话及其队列后重试确认。"
-        : "无法打开链接。");
+      if (operation.type === "send") setDelivery("unknown");
+      else setSendError("无法打开链接。");
     } finally {
       confirming.current = false;
       setBusy(false);
+    }
+  }
+
+  const deliveryMessage = {
+    sent: "",
+    not_accepted: "宿主尚未发送此草稿。连接恢复后可以重试。",
+    queue_unavailable: "宿主未接受消息，且暂时无法排队。可保留草稿重试，或复制后等原会话空闲再手动发送。",
+    unknown: "送达状态未知。请核对原会话及其队列，避免重复发送。",
+    unavailable: "会话或卡片版本已不可发送。草稿可复制。",
+  }[delivery ?? "sent"];
+  const canConfirm = delivery !== "unknown" && delivery !== "unavailable";
+
+  async function copyDraft() {
+    const operation = waiting.current;
+    if (operation?.type !== "send") return;
+    try {
+      await copyText(operation.message.prompt);
+      setSendError("已复制草稿。");
+    } catch {
+      setSendError("无法复制草稿。可选择并复制上方文字。");
     }
   }
 
@@ -208,7 +241,7 @@ function LiveFrame({ agentId, card, theme, document, current, retry }: {
         <Button label="重新加载" action={retry} color={theme.colors.accent} />
       </View>}
       {dialog && <Modal open title={dialog.type === "send" ? "发送到原会话" : "打开外部链接"}
-        onOpenChange={(open) => { if (!open && !confirming.current) close(false); }}>
+        onOpenChange={(open) => { if (!open) dismiss(); }}>
         <Modal.Content>
           {dialog.type === "send" && dialog.message.title && <Text selectable style={{ color: theme.colors.foreground }}>
             {dialog.message.title}
@@ -216,11 +249,15 @@ function LiveFrame({ agentId, card, theme, document, current, retry }: {
           <Text selectable style={{ color: theme.colors.foreground }}>
             {dialog.type === "send" ? dialog.message.prompt : dialog.href}
           </Text>
-          {sendError && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.statusDanger }}>{sendError}</Text>}
+          {deliveryMessage && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.statusWarning }}>{deliveryMessage}</Text>}
+          {sendError && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.foregroundMuted }}>{sendError}</Text>}
           <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-            <Button label="取消" action={() => close(false)} disabled={busy} color={theme.colors.foregroundMuted} />
-            <Button label={dialog.type === "send" ? "确认发送" : "确认打开"} action={() => { void confirm(); }}
-              disabled={busy} color={theme.colors.accent} />
+            <Button label={delivery ? "关闭" : "取消"} action={dismiss} disabled={busy} color={theme.colors.foregroundMuted} />
+            {dialog.type === "send" && (delivery === "queue_unavailable" || delivery === "unavailable") &&
+              <Button label="复制草稿" action={() => { void copyDraft(); }} disabled={busy} color={theme.colors.accent} />}
+            {canConfirm && <Button
+              label={dialog.type === "external" ? "确认打开" : delivery ? "重试发送" : "确认发送"}
+              action={() => { void confirm(); }} disabled={busy} color={theme.colors.accent} />}
           </View>
         </Modal.Content>
       </Modal>}

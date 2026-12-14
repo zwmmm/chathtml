@@ -83,7 +83,7 @@ test("follow-up delivery reserves the request before send and keeps one receipt 
   const store = new CardStore(root);
   const card = await store.register("original", { id: "plan", html: "<div>original</div>" });
   const seen: string[] = [];
-  const deliver = async (prompt: string) => { seen.push(prompt); };
+  const deliver = async (prompt: string) => { seen.push(prompt); return "sent" as const; };
   const message = { prompt: "Calculate the annual fee." };
   await assert.rejects(store.send("another", card, "request-1", message, deliver));
   await Promise.all([
@@ -92,10 +92,12 @@ test("follow-up delivery reserves the request before send and keeps one receipt 
   ]);
   await new CardStore(root).send("original", card, "request-1", message, deliver);
   await assert.rejects(store.send("original", card, "request-1", { prompt: "Different." }, deliver));
-  await assert.rejects(store.send("original", card, "request-2", message, async () => {
+  const unknown = await store.send("original", card, "request-2", message, async () => {
     throw new Error("Connection lost after dispatch");
-  }));
-  await assert.rejects(new CardStore(root).send("original", card, "request-2", message, deliver));
+  });
+  assert.equal(unknown, "unknown");
+  assert.equal(await new CardStore(root).send("original", card, "request-2", message, deliver), "unknown");
+  assert.equal(await store.send("original", card, "request-2", message, deliver, 2), "unknown");
   assert.deepEqual(seen, ["Calculate the annual fee."]);
 });
 
@@ -109,4 +111,35 @@ test("card IDs that differ only in case have independent versions and state", as
   assert.equal(second.version, 1);
   await store.save("same-agent", first, { modelContent: "A" });
   assert.equal(await store.modelState("same-agent", "plan"), null);
+});
+
+test("a confirmed pre-send rejection releases the same draft for a manual retry", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "chathtml-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new CardStore(root);
+  const card = await store.register("original", { id: "plan", html: "<div>original</div>" });
+  const message = { prompt: "Calculate the annual fee." };
+  let checks = 0;
+  const reject = async () => { checks++; return "queue_unavailable" as const; };
+  const first = await Promise.all([
+    store.send("original", card, "request-1", message, reject),
+    store.send("original", card, "request-1", message, reject),
+  ]);
+  assert.deepEqual(first, ["queue_unavailable", "queue_unavailable"]);
+  assert.equal(checks, 1);
+
+  const delivered: string[] = [];
+  const send = async (prompt: string, messageId: string) => {
+    delivered.push(messageId + ": " + prompt);
+    return "sent" as const;
+  };
+  await assert.rejects(
+    new CardStore(root).send("original", card, "request-1", { prompt: "Changed draft" }, send),
+  );
+  const outcomes = await Promise.all([
+    store.send("original", card, "request-1", message, send, 2),
+    store.send("original", card, "request-1", message, send, 2),
+  ]);
+  assert.deepEqual(outcomes, ["sent", "sent"]);
+  assert.deepEqual(delivered, ["request-1: Calculate the annual fee."]);
 });

@@ -4,7 +4,7 @@ import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, writeFile 
 import { extname, isAbsolute, join, posix, relative, sep, win32 } from "node:path";
 import { TextDecoder } from "node:util";
 import { z } from "zod";
-import { cardId, followUp, htmlLimit, reference, state, stateInput, stateLimit, type Reference } from "../shared/cards";
+import { cardId, followUp, htmlLimit, reference, state, stateInput, stateLimit, type DeliveryStatus, type Reference } from "../shared/cards";
 
 export const registration = reference.pick({ id: true, title: true, mode: true }).partial().extend({
   path: z.string().min(1).max(1024).optional(),
@@ -194,19 +194,41 @@ export class CardStore {
   }
 
   send(agentId: string, card: Reference, requestId: string, input: z.infer<typeof followUp>,
-    deliver: (prompt: string, messageId: string) => Promise<void>) {
+    deliver: (prompt: string, messageId: string) => Promise<DeliveryStatus>, attempt = 1): Promise<DeliveryStatus> {
     const { prompt } = followUp.parse(input);
     return this.serial(agentId, async () => {
       const { directory, current } = await this.authorize(agentId, card);
       const receipt = join(directory, card.version + "." + hash(requestId) + ".delivery.json");
-      const previous = await readJson(receipt) as { status: string; digest: string } | null;
+      const previous = await readJson(receipt) as {
+        status: "sent" | "pending" | "rejected";
+        digest: string;
+        attempt?: number;
+        outcome?: DeliveryStatus;
+      } | null;
       const digest = hash(prompt);
-      if (previous?.status === "sent" && previous.digest === digest) return;
-      if (previous) throw new Error("Delivery is unconfirmed. Check the conversation and its queue before sending again.");
-      if (!current) throw new Error("This card version is read-only.");
-      await writeJson(receipt, { status: "pending", digest });
-      await deliver(prompt, requestId);
-      await writeJson(receipt, { status: "sent", digest });
+      if (previous && previous.digest !== digest) throw new Error("This request ID belongs to a different draft.");
+      if (previous?.status === "sent") return "sent";
+      if (previous?.status === "pending") return "unknown";
+      if (!current) return "unavailable";
+      const lastAttempt = previous?.attempt ?? 0;
+      if (previous?.status === "rejected" && attempt <= lastAttempt) {
+        return previous.outcome ?? "unknown";
+      }
+      if (attempt !== lastAttempt + 1) return "unknown";
+
+      await writeJson(receipt, { status: "pending", digest, attempt });
+      let status: DeliveryStatus;
+      try {
+        status = await deliver(prompt, requestId);
+      } catch {
+        return "unknown";
+      }
+      if (status !== "unknown") {
+        await writeJson(receipt, {
+          status: status === "sent" ? "sent" : "rejected", digest, attempt, outcome: status,
+        });
+      }
+      return status;
     });
   }
 

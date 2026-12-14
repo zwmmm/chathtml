@@ -37,11 +37,15 @@ export const saveState = defineRpc({
   input: address.extend({ state: stateInput }),
   output: accepted,
 });
+const deliveryStatus = z.enum(["sent", "not_accepted", "queue_unavailable", "unknown", "unavailable"]);
+export type DeliveryStatus = z.infer<typeof deliveryStatus>;
+
 export const sendFollowUp = defineRpc({
   name: "chathtml.send",
   input: address.extend({
     requestId: z.uuid(),
+    attempt: z.number().int().positive().default(1),
     message: followUp,
   }),
-  output: accepted,
+  output: z.object({ status: deliveryStatus }),
 });

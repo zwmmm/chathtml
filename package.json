@@ -13,11 +13,14 @@
     "index.server.tsx",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "skills/visualize/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "check:skill": "tsx scripts/check-skill.ts",
+    "prepack": "tsx scripts/check-skill.ts --optional"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.21.3",
