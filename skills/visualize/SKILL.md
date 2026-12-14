@@ -63,12 +63,15 @@ Read this file in full before authoring. Reread truncated ranges in smaller call
 
 ## Runtime styles
 
+ChatHTML inlines `init.css` for every fragment. It supplies box sizing, zero page margins, typography, links, focus rings and native button, field and range styles. Inherit these defaults. Never import or repeat the stylesheet. The host supplies the title and outer padding. Start with the interactive content, omit a repeated heading or page shell, and group related controls with scoped grid or wrapping flex and a gap. Check narrow widths and both themes.
+
 ### Color
 
 - In each color pair, the base token is a surface and its `-foreground` token is the content on that surface. `--muted` is a surface fill; use `--muted-foreground` for secondary text.
 - Make every fill, stroke, text, border, shadow, chart, and canvas color theme-aware. Never hardcode light or dark palettes such as white panels, off-white backgrounds, black text, slate strokes, or Tailwind color literals.
 - Keep text readable against its actual background. Muted or secondary colors must retain clear contrast; never use `.text-muted` inside `.card` or another filled container unless its background preserves that contrast.
-- Available theme variables include `--background`, `--foreground`, `--card`, `--card-foreground`, `--popover`, `--popover-foreground`, `--primary`, `--primary-foreground`, `--secondary`, `--secondary-foreground`, `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--destructive`, `--border`, `--input`, `--ring`, `--blue`, `--orange`, `--green`, `--red`, `--purple`, and `--yellow`. Use `currentColor` inside SVG.
+- Paseo page and text → `--background`, `--foreground`, `--muted-foreground`. Raised surfaces → `--card`, `--secondary`, `--popover` with their `-foreground` pairs. Quiet fill → `--muted`. Edges and focus → `--border`, `--input`, `--ring`.
+- Paseo accent and selected text → `--primary` / `--primary-foreground` (also `--accent` / `--accent-foreground`). For soft emphasis use `--muted` or mix the primary into the background. Status → `--success`, `--warning`, `--destructive`. Visualize supplies the remaining series colors and named hues. Use `currentColor` inside SVG.
 - Never add decorative borders, outlines, or strokes to progress tracks, meters, bars, stacked segments, or other filled quantitative marks. Use a subtle neutral or translucent track and distinguish marks with fill, contrast, spacing, or opacity.
 - Use `--viz-series-1` for one measure or active state. Use `--viz-series-2` through `--viz-series-6` only for important persistent category, series, or status identity; never give every peer a different color by default.
   - For categorical tiles or nodes, prefer a soft low-opacity series fill with a neutral or transparent border; never color every outline.
@@ -77,11 +80,32 @@ Read this file in full before authoring. Reread truncated ranges in smaller call
 - When color encodes a category or series, apply it consistently to the corresponding visual marks—not just the legend—and keep large-area fills subtle.
 - Use series colors only for chart lines, marks, and legend swatches. Keep values, axis text, and direct labels in `--foreground` or `--muted-foreground`.
 - Keep chart grids and inactive structure thin and neutral. Use 1-2px neutral structural paths; never thicken, dash, or double-stroke the whole structure.
-- Use `.btn-primary` for high-emphasis actions; its neutral fill is supplied by the utility. Use `--primary` and `--primary-foreground` for filled selected, active, or pressed controls. Reserve `--accent` and `--accent-foreground` for subtle interactive surfaces and soft highlights. Buttons with `aria-pressed="true"`, `aria-selected="true"`, or `.is-selected` already use the primary pairing; `.nav-pills .nav-link.active` keeps selection neutral.
+- Use `.btn` for secondary actions, `.btn.btn-primary` for one main action, and `.btn[aria-pressed="true"]` for a selected choice. Use `.form-label` with `.form-range`, `.form-control` or `.form-select`. Pair a slider with its live value. Use `.nav.nav-pills` with `.nav-link` for neutral tabs.
 
 ### Typography
 
-- Scale type with `--font-size-base`. Use normal text by default and `.text-small` only for secondary annotations; at the default scale these are 14px and 12px. Never make supporting text smaller than 11px.
+- Text and controls inherit the Paseo UI stack when available. For custom drawing or typography use `--font-sans` (system fallback), `--font-size-base` (content), `--font-size-ui` (interface) and `--font-mono` with `--font-size-code` (code). The host supplies sizes when available. ChatHTML provides fallback sizes and local monospace. Visualize derives component sizes from the base. Use `.text-small` for secondary annotations.
+- Keep styles local to the root. For example:
+
+```html
+<section id="capacity" style="display:grid;gap:.5em">
+  <label class="form-label" for="seats">Team size · <output id="count">25</output></label>
+  <input class="form-range" id="seats" type="range" min="5" max="50" value="25">
+  <div style="display:flex;align-items:center;gap:.75em;flex-wrap:wrap">
+    <span class="text-small" style="color:var(--muted-foreground)">5–50 seats</span>
+    <button class="btn" type="button">Reset</button>
+  </div>
+</section>
+<script>
+  (() => {
+    const root = document.getElementById("capacity");
+    const seats = root.querySelector("#seats");
+    seats.oninput = () => { root.querySelector("#count").value = seats.value; };
+    root.querySelector("button").onclick = () => { seats.value = seats.defaultValue; seats.oninput(); };
+  })();
+</script>
+```
+
 - `h1`, `h2`, and `h3` are available; use one concise visible heading for a self-contained chart or graph, with short panel headings only when needed. Do not restate the prompt or add a redundant title to other visualizations.
 - Use only weights `400` and `500`. Never set custom font sizes or line heights.
 - Use `.tabular-nums` on changing or aligned numbers. Avoid it for editorial or decorative numerals.

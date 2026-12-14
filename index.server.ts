@@ -54,7 +54,7 @@ export default function contribute(server: PluginServerContext) {
     const packageDirectory = (await paseo.config.get()).config.plugins?.chathtml?.path;
     if (!packageDirectory) return null;
     const skill = await loadSkill(packageDirectory, visualizeInventory);
-    return skill ? { skill, packageDirectory } : null;
+    return { skill, packageDirectory };
   }
 
   server.handle(readCard, async ({ agentId, card }, context) => {
@@ -62,13 +62,13 @@ export default function contribute(server: PluginServerContext) {
     const snapshot = await store.read(agentId, card);
     const bundled = await packagedSkill(context);
     const document = bundled
-      ? await addVisualizeRuntime(snapshot.html, bundled.skill.resource, bundled.packageDirectory)
+      ? await addVisualizeRuntime(snapshot.html, bundled.skill?.resource, bundled.packageDirectory)
       : { html: snapshot.html };
     return {
       ...snapshot, ...document, current: snapshot.current && !agent.archivedAt,
       stateModelContext: stateReaders.has(agentId),
       conversationTitle: agent.current()?.title?.trim() || agentId,
-      icon: bundled ? await readPluginIcon(bundled.packageDirectory) : undefined,
+      icon: bundled?.skill ? await readPluginIcon(bundled.packageDirectory) : undefined,
     };
   });
   server.handle(saveState, async ({ agentId, card, state }, context) => {

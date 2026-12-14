@@ -1,7 +1,13 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { DataBindings, State } from "../shared/cards";
 
-export function frameTheme({ colors }: PluginTheme) {
+function localFontStack(value: string) {
+  const stack = value.trim();
+  if (!stack || /[<>{}();/\\!\r\n]/.test(stack) || /^(inherit|initial|unset|revert|revert-layer)$/i.test(stack)) return "";
+  return stack;
+}
+
+export function frameTheme({ colors, fontSize }: PluginTheme, uiFont = "") {
   function channel(hex: string) {
     const value = parseInt(hex, 16) / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -15,6 +21,17 @@ export function frameTheme({ colors }: PluginTheme) {
     theme: dark ? "dark" : "light",
     visualizationTheme: dark ? "dark" : "light",
     visualizationStyleVariables: {
+      "--chathtml-font-ui": localFontStack(uiFont),
+      "--chathtml-size-ui": (fontSize?.base ?? 14) + "px",
+      "--chathtml-size-content": (fontSize?.content ?? fontSize?.base ?? 14) + "px",
+      "--chathtml-size-code": (fontSize?.code ?? 12) + "px",
+      "--secondary": colors.surface1,
+      "--secondary-foreground": colors.foreground,
+      "--popover": colors.surface1,
+      "--popover-foreground": colors.foreground,
+      "--input": colors.border,
+      "--success": colors.statusSuccess,
+      "--warning": colors.statusWarning,
       "--background": colors.surface0,
       "--foreground": colors.foreground,
       "--card": colors.surface1,
@@ -185,12 +202,6 @@ export function buildDocument(
   bindings?: DataBindings,
 ) {
   return `<style>
-html {background:var(--background);color:var(--foreground);font: 14px system-ui,sans-serif;overflow-wrap:anywhere}
-body {margin:0;padding:12px;box-sizing:border-box}
-*,*::before,*::after {box-sizing:inherit}
-img,svg,canvas {max-width:100%}
-button,input,select,textarea {font:inherit;accent-color:var(--accent)}
-:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 #chathtml-status:empty {display:none}
 </style><div id="chathtml-status" role="status"></div><script>(() => {
 const initial = ${scriptJson({ state, current, stateModelContext, appearance, bindings })};

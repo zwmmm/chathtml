@@ -11,6 +11,10 @@ const read = (path: string) => readFile(resolve(resources, path), "utf8");
 test("assembles the original template with only the local resources a card uses", async () => {
   const { html: plain } = await addVisualizeRuntime("<section>Plain card</section>", read, resolve("."));
   assert.match(plain, /--viz-series-1/);
+  const init = await readFile("server/init.css", "utf8");
+  assert.ok(plain.indexOf(init) >= 0 && plain.indexOf(init) < plain.indexOf("<section>"));
+  const native = await addVisualizeRuntime("<button>Save</button>", undefined, resolve("."));
+  assert.equal(native.html, `<style>${init}</style><button>Save</button>`);
   assert.doesNotMatch(plain, /floating-ui|globalThis\.lucide|customElements\.define|https:\/\/unpkg\.com/);
 
   const fragment = '<section><nav class="nav" role="tablist"></nav><button data-tooltip="Date"><i data-lucide="calendar"></i></button><viz-calendar></viz-calendar></section>';

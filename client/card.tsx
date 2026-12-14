@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Image, Platform, Pressable, Text, View } from "react-native";
 import { openExternalUrl, useRpc, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { HtmlFrame, Icon, Modal, copyText, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import type { RpcOutput } from "@getpaseo/plugin";
 import { z } from "zod";
 import { followUp, readCard, saveState, sendFollowUp, stateInput, type ConfirmedMessage, type DeliveryStatus, type Reference } from "../shared/cards";
 import { buildDocument, frameTheme } from "./document";
+import { PreviewLoading } from "./preview-loading";
 
 const request = z.strictObject({
   channel: z.literal("chathtml"),
@@ -46,12 +47,36 @@ export function ChatCard(props: CardProps) {
   return <CardInstance key={JSON.stringify([props.host.id, props.agentId, props.item.data.key])} {...props} />;
 }
 
-function cardPalette(theme: CardProps["theme"]) {
-  return frameTheme(theme).theme === "dark"
-    ? { surface: "#181b1a", soft: "#272a29", border: "#393d3b", subtle: "#303432",
-        text: "#f1f4f2", secondary: "#b2b8b5", success: "#88d6a9", active: "#7ccba0", onActive: "#11271c" }
-    : { surface: "#ffffff", soft: "#f4f4f5", border: "#e4e4e7", subtle: "#eeeef0",
-        text: "#1a1a1e", secondary: "#626269", success: "#1c6842", active: "#20744a", onActive: "#ffffff" };
+// Native plugin builds have no DOM. Only the Web host exposes the live UI stack.
+type FontRoot = { style: { getPropertyValue(name: string): string } };
+declare const window: {
+  document?: { documentElement: FontRoot };
+  CSS?: { supports(property: string, value: string): boolean };
+  MutationObserver?: new (update: () => void) => {
+    observe(root: FontRoot, options: { attributes: boolean; attributeFilter: string[] }): void;
+    disconnect(): void;
+  };
+};
+
+function readFont() {
+  if (typeof window === "undefined" || !window.document) return "";
+  const font = window.document.documentElement.style.getPropertyValue("--paseo-ui-font").trim();
+  return window.CSS?.supports("font-family", font) === false ? "" : font;
+}
+
+function subscribeFont(update: () => void) {
+  if (typeof window === "undefined" || !window.document || !window.MutationObserver) return () => {};
+  const observer = new window.MutationObserver(update);
+  observer.observe(window.document.documentElement, { attributes: true, attributeFilter: ["style"] });
+  return () => observer.disconnect();
+}
+
+function cardPalette({ colors }: CardProps["theme"]) {
+  return {
+    surface: colors.surface0, soft: colors.surface1, border: colors.border, subtle: colors.surface2,
+    text: colors.foreground, secondary: colors.foregroundMuted, success: colors.statusSuccess,
+    active: colors.accent, onActive: colors.accentForeground,
+  };
 }
 
 function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProps) {
@@ -68,11 +93,13 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   const [icon, setIcon] = useState<string>();
   const [conversationTitle, setConversationTitle] = useState(agentId);
   const [loaded, setLoaded] = useState<{ snapshot: Snapshot; document: string } | null>(null);
+  const [frameReady, setFrameReady] = useState(false);
   const [error, setError] = useState("");
   const firstRead = useRef(true);
   const saveTail = useRef<Promise<void>>(Promise.resolve());
   const saveSequence = useRef(0);
-  const appearance = frameTheme(theme);
+  const font = useSyncExternalStore(subscribeFont, readFont, () => "");
+  const appearance = frameTheme(theme, font);
   const currentAppearance = useRef(appearance);
   currentAppearance.current = appearance;
 
@@ -80,7 +107,12 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
     if (!expanded) return;
     let active = true;
     setLoaded(null);
+    setFrameReady(false);
     setError("");
+    const timer = setTimeout(() => {
+      active = false;
+      setError("读取卡片超时。请重试。");
+    }, 30_000);
     void saveTail.current.then(() => {
       if (active) return readRef.current({ agentId, card: identity });
     }).then((snapshot) => {
@@ -110,9 +142,18 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
       });
     }).catch(() => {
       if (active) setError("无法读取卡片。请检查连接或引用后重试。");
-    });
-    return () => { active = false; };
+    }).finally(() => clearTimeout(timer));
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [agentId, identity, attempt, expanded, viewingReceipt]);
+
+  useEffect(() => {
+    if (!expanded || viewingReceipt || !loaded || frameReady || error) return;
+    const timer = setTimeout(() => setError("卡片加载超时。请重试。"), 30_000);
+    return () => clearTimeout(timer);
+  }, [expanded, viewingReceipt, loaded, frameReady, error]);
 
   function onSent(message: ConfirmedMessage) {
     setReceipt(message);
@@ -127,15 +168,26 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
     : undefined;
   const compact = layout.compact;
   const palette = cardPalette(theme);
+  const base = theme.fontSize?.base ?? 14;
+  const small = theme.fontSize?.sm ?? 12;
+  const label = Math.round((small + base) / 2);
+  const inset = compact ? 14 : 18;
+  const canDisplay = typeof HtmlFrame !== "undefined";
+  const retry = () => {
+    setError("");
+    setLoaded(null);
+    setFrameReady(false);
+    setAttempt((value) => value + 1);
+  };
   const summaryText = summary ? (
-    <Text numberOfLines={1} style={{ color: palette.secondary, fontSize: 13, flexShrink: 1 }}>{summary}</Text>
+    <Text numberOfLines={1} style={{ color: palette.secondary, fontSize: label, flexShrink: 1 }}>{summary}</Text>
   ) : null;
 
   return (
     <View style={{
       width: "100%", maxWidth: card.mode === "wide" && !compact ? 1024 : 720,
       alignSelf: "center", borderColor: palette.border, borderWidth: 1, borderRadius: 16,
-      backgroundColor: palette.surface,
+      backgroundColor: palette.surface, overflow: "hidden",
     }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
         accessibilityLabel={[expanded ? "收起" : "展开", title, status, summary].filter(Boolean).join("，")}
@@ -144,14 +196,18 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
           setExpanded(!expanded);
         }}
         style={({ pressed }) => ({
-          minHeight: compact ? 52 : 58, paddingHorizontal: compact ? 12 : 18, paddingVertical: 8,
+          minHeight: compact ? 52 : 58, paddingHorizontal: inset, paddingVertical: 8,
+          justifyContent: "center", outlineOffset: -3,
           borderRadius: 15, borderBottomLeftRadius: expanded ? 0 : 15, borderBottomRightRadius: expanded ? 0 : 15,
           borderBottomWidth: expanded ? 1 : 0, borderBottomColor: palette.subtle,
           backgroundColor: pressed ? palette.soft : palette.surface,
         })}>
         <View style={{ flexDirection: "row", gap: compact ? 8 : 10, alignItems: "center" }}>
-          {icon && <Image accessible={false} source={{ uri: icon }} style={{ width: compact ? 20 : 22, height: compact ? 20 : 22 }} />}
-          <Text numberOfLines={1} style={{ color: palette.text, flex: 1, fontSize: compact ? 14 : 15, fontWeight: "600" }}>{title}</Text>
+          <View style={{ width: compact ? 20 : 22, height: compact ? 20 : 22 }}>
+            {icon ? <Image accessible={false} source={{ uri: icon }} style={{ width: "100%", height: "100%" }} />
+              : <Icon name="CodeXml" size={compact ? 20 : 22} color={palette.secondary} />}
+          </View>
+          <Text numberOfLines={1} style={{ color: palette.text, flex: 1, fontSize: compact ? label : base, fontWeight: "600" }}>{title}</Text>
           {!compact && summaryText && (
             <View style={{ flexShrink: 1, maxWidth: "40%", borderRightWidth: 1, borderRightColor: palette.border, paddingRight: 14 }}>
               {summaryText}
@@ -160,7 +216,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
           {!!status && <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
             <Icon name={viewingReceipt ? "CircleCheck" : "CloudCheck"} size={15} color={viewingReceipt ? palette.success : palette.secondary} />
             <Text accessibilityLiveRegion="polite"
-              style={{ color: viewingReceipt ? palette.success : palette.secondary, fontSize: compact ? 12 : 13 }}>{status}</Text>
+              style={{ color: viewingReceipt ? palette.success : palette.secondary, fontSize: compact ? small : label }}>{status}</Text>
           </View>}
           <Icon name={expanded ? "ChevronUp" : "ChevronDown"} size={18} color={palette.secondary} />
         </View>
@@ -168,44 +224,54 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
       </Pressable>
       {expanded && (viewingReceipt && receipt
         ? <View style={{
-            padding: compact ? 14 : 18, flexDirection: compact ? "column" : "row",
+            paddingHorizontal: inset, paddingVertical: 16, flexDirection: compact ? "column" : "row",
             alignItems: compact ? "flex-start" : "center", gap: 8,
           }}>
             <View style={{ flexShrink: 1, flexGrow: 1 }}>
-              <Text style={{ color: palette.secondary, fontSize: 12, marginBottom: 4 }}>已发送到{conversationTitle}</Text>
-              <Text selectable style={{ color: palette.text, fontSize: 14, lineHeight: 22 }}>{receipt.prompt}</Text>
+              <Text style={{ color: palette.secondary, fontSize: small, marginBottom: 4 }}>已发送到{conversationTitle}</Text>
+              <Text selectable style={{ color: palette.text, fontSize: base, lineHeight: Math.round(base * 1.55) }}>{receipt.prompt}</Text>
             </View>
-            {error && <Button label="重试" action={() => setAttempt((value) => value + 1)} color={palette.success} />}
+            {error ? <Button label="重试" action={retry} color={palette.success} /> : null}
             {loaded && <Button label={loaded.snapshot.current ? "重新调整" : "查看卡片"} action={() => {
               setLoaded(null);
               setViewingReceipt(false);
             }} color={palette.success} />}
           </View>
-        : !HtmlFrame
-          ? <Text style={{ padding: 12, color: palette.secondary }}>此客户端无法显示 HTML 卡片。</Text>
-          : loaded
-            ? <LiveFrame key={attempt} agentId={agentId} card={card} theme={theme}
-                document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
-                retry={() => setAttempt((value) => value + 1)} queueSave={(work) => {
-                  const sequence = ++saveSequence.current;
-                  setSaved(false);
-                  saveTail.current = saveTail.current.then(async () => {
-                    if (await work() && saveSequence.current === sequence) setSaved(true);
-                  });
-                }} onSent={onSent} />
-            : <View style={{ padding: 12 }}>
-                <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>
-                  {error || "正在加载卡片…"}
-                </Text>
-                {error && <Button label="重试" action={() => setAttempt((value) => value + 1)} color={palette.success} />}
-              </View>)}
+        : <View style={{ paddingHorizontal: inset, paddingVertical: 16 }}>
+            {!canDisplay
+              ? <Text style={{ color: palette.secondary }}>此客户端无法显示 HTML 卡片。</Text>
+              : error
+                ? <View style={{ alignItems: "flex-start", gap: 6 }}>
+                    <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text>
+                    <Button label="重试" action={retry} color={palette.success} />
+                  </View>
+                : !loaded || !frameReady ? <PreviewLoading {...palette} fontSize={label} /> : null}
+            {canDisplay && loaded && !error && (
+              <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset, opacity: 0, pointerEvents: "none",
+                  ...Platform.select({ web: { visibility: "hidden" } }),
+                }}
+                accessibilityElementsHidden={!frameReady} importantForAccessibility={frameReady ? "auto" : "no-hide-descendants"}>
+                <LiveFrame key={attempt} agentId={agentId} card={card} theme={theme} appearance={appearance}
+                  document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
+                  onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
+                    const sequence = ++saveSequence.current;
+                    setSaved(false);
+                    saveTail.current = saveTail.current.then(async () => {
+                      if (await work() && saveSequence.current === sequence) setSaved(true);
+                    });
+                  }} onSent={onSent} />
+              </View>
+            )}
+          </View>)}
     </View>
   );
 }
 
-function LiveFrame({ agentId, card, theme, document, current, conversationTitle, retry, queueSave, onSent }: {
+function LiveFrame({ agentId, card, theme, appearance, document, current, conversationTitle, onLoad, onError, queueSave, onSent }: {
+  appearance: ReturnType<typeof frameTheme>;
   agentId: string; card: Reference; theme: CardProps["theme"]; document: string; current: boolean;
-  conversationTitle: string; retry: () => void; queueSave: (work: () => Promise<boolean>) => void;
+  conversationTitle: string; onLoad: () => void; onError: (error: string) => void;
+  queueSave: (work: () => Promise<boolean>) => void;
   onSent: (message: ConfirmedMessage) => void;
 }) {
   const save = useRpc(saveState);
@@ -217,10 +283,8 @@ function LiveFrame({ agentId, card, theme, document, current, conversationTitle,
   const confirming = useRef(false);
   const [dialog, setDialog] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false);
-  const [frameError, setFrameError] = useState("");
   const [sendError, setSendError] = useState("");
   const [delivery, setDelivery] = useState<DeliveryStatus | null>(null);
-  const appearance = frameTheme(theme);
   const appearanceKey = JSON.stringify(appearance);
 
   useEffect(() => {
@@ -340,13 +404,9 @@ function LiveFrame({ agentId, card, theme, document, current, conversationTitle,
   return (
     <>
       <HtmlFrame ref={frame} html={document} csp={{ resourceDomains: [], connectDomains: [] }}
-        onMessage={onMessage} onError={({ type }) => setFrameError(type === "navigation"
+        onMessage={onMessage} onLoad={onLoad} onError={({ type }) => onError(type === "navigation"
           ? "卡片不能跳转到其他网页。请重新加载卡片。"
           : "卡片内容或依赖加载失败。")} />
-      {frameError && <View style={{ paddingHorizontal: 12 }}>
-        <Text style={{ color: theme.colors.statusDanger }} accessibilityLiveRegion="polite">{frameError}</Text>
-        <Button label="重新加载" action={retry} color={theme.colors.accent} />
-      </View>}
       {dialog && <Modal open title={dialog.type === "send" ? "发送到当前对话？" : "打开外部链接"}
         onOpenChange={(open) => { if (!open) dismiss(); }}>
         <Modal.Content>

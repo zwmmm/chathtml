@@ -45,8 +45,10 @@ function bindings(fragment: string) {
   return result.data;
 }
 
-export async function addVisualizeRuntime(fragment: string, resource: (path: string) => Promise<string>,
+export async function addVisualizeRuntime(fragment: string, resource: ((path: string) => Promise<string>) | undefined,
   packageDirectory: string) {
+  const init = await readLocalResource(join(await realpath(packageDirectory), "server", "init.css"), 32 * 1024);
+  if (!resource) return { html: `<style>${init}</style>${fragment}`, bindings: undefined };
   const [css, template] = await Promise.all([resource("assets/visualize.css"), resource("assets/visualize.html")]);
   const scripts = [...template.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   const [tooltip, tabs, carousel, lucide, icons] = scripts;
@@ -81,12 +83,10 @@ export async function addVisualizeRuntime(fragment: string, resource: (path: str
     tail.push(script(icons[2]));
   }
   if (/<viz-calendar(?:[\s/>])/i.test(fragment)) frontend.push(script(await resource("assets/calendar.js")));
-
-
   if (/<dash-sources(?:[\s/>])/i.test(fragment)) frontend.push(script(await resource("assets/dashboard-sources.js")));
 
   return {
-    html: `<style>${css}\n:root {--visualize-paint-gutter:12px}</style>${frontend.join("")}${fragment}${tail.join("")}`,
+    html: `<style>${css}</style><style>${init}</style>${frontend.join("")}${fragment}${tail.join("")}`,
     bindings: bindings(fragment),
   };
 }
