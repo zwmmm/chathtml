@@ -143,3 +143,27 @@ test("a confirmed pre-send rejection releases the same draft for a manual retry"
   assert.deepEqual(outcomes, ["sent", "sent"]);
   assert.deepEqual(delivered, ["request-1: Calculate the annual fee."]);
 });
+
+test("accepted messages can be reviewed after reopening and remain scoped to the sent version", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "chathtml-receipt-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new CardStore(root);
+  const first = await store.register("agent", { id: "plan", html: "<div>one</div>" });
+  await store.save("agent", first, { modelContent: { seats: 25 }, privateContent: "private tab" });
+  const initial = { title: "25 人 · 方案 B", prompt: "按 25 人、方案 B 计算年费。" };
+  const later = { prompt: "按 30 人计算年费。" };
+  assert.equal((await store.read("agent", first)).receipt, null);
+  await store.send("agent", first, "unknown", later, async () => "unknown");
+  assert.equal((await store.read("agent", first)).receipt, null);
+  await store.send("agent", first, "first", initial, async () => "sent");
+  assert.deepEqual((await new CardStore(root).read("agent", first)).receipt, initial);
+  await store.send("agent", first, "second", later, async () => "not_accepted");
+  assert.deepEqual((await store.read("agent", first)).receipt, initial);
+  await store.send("agent", first, "second", later, async () => "sent", 2);
+  assert.deepEqual((await store.read("agent", first)).receipt, later);
+  const second = await store.register("agent", { id: "plan", html: "<div>two</div>", inheritState: 1 });
+  assert.equal((await store.read("agent", second)).receipt, null);
+  assert.equal((await store.read("agent", first)).current, false);
+  assert.deepEqual((await store.read("agent", first)).receipt, later);
+  assert.equal((await store.read("agent", second)).state?.privateContent, "private tab");
+});

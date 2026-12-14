@@ -4,7 +4,7 @@ import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, writeFile 
 import { extname, isAbsolute, join, posix, relative, sep, win32 } from "node:path";
 import { TextDecoder } from "node:util";
 import { z } from "zod";
-import { cardId, followUp, htmlLimit, reference, state, stateInput, stateLimit, type DeliveryStatus, type Reference } from "../shared/cards";
+import { cardId, followUp, htmlLimit, reference, state, stateInput, stateLimit, type ConfirmedMessage, type DeliveryStatus, type Reference } from "../shared/cards";
 
 export const registration = reference.pick({ id: true, title: true, mode: true }).partial().extend({
   path: z.string().min(1).max(1024).optional(),
@@ -161,10 +161,31 @@ export class CardStore {
     return { directory, snapshot, current: latest === card.version };
   }
 
+  private async latestReceipt(directory: string, version: number) {
+    const files = await readdir(directory);
+    let latest: { sequence: number; message: ConfirmedMessage } | null = null;
+    for (const file of files) {
+      if (!file.startsWith(version + ".") || !file.endsWith(".delivery.json")) continue;
+      const record = await readJson(join(directory, file)) as {
+        status?: string; sequence?: number; message?: unknown;
+      } | null;
+      if (record?.status !== "sent" || typeof record.sequence !== "number" ||
+          (latest && record.sequence <= latest.sequence)) continue;
+      const message = followUp.safeParse(record.message);
+      if (message.success) latest = { sequence: record.sequence, message: message.data };
+    }
+    return latest;
+  }
+
   read(agentId: string, card: Reference) {
     return this.serial(agentId, async () => {
       const { directory, snapshot, current } = await this.authorize(agentId, card);
-      return { html: snapshot.html, state: await this.readState(directory, card.version), current };
+      return {
+        html: snapshot.html,
+        state: await this.readState(directory, card.version),
+        receipt: (await this.latestReceipt(directory, card.version))?.message ?? null,
+        current,
+      };
     });
   }
 
@@ -195,7 +216,8 @@ export class CardStore {
 
   send(agentId: string, card: Reference, requestId: string, input: z.infer<typeof followUp>,
     deliver: (prompt: string, messageId: string) => Promise<DeliveryStatus>, attempt = 1): Promise<DeliveryStatus> {
-    const { prompt } = followUp.parse(input);
+    const message = followUp.parse(input);
+    const { prompt } = message;
     return this.serial(agentId, async () => {
       const { directory, current } = await this.authorize(agentId, card);
       const receipt = join(directory, card.version + "." + hash(requestId) + ".delivery.json");
@@ -216,6 +238,7 @@ export class CardStore {
       }
       if (attempt !== lastAttempt + 1) return "unknown";
 
+      const previousReceipt = await this.latestReceipt(directory, card.version);
       await writeJson(receipt, { status: "pending", digest, attempt });
       let status: DeliveryStatus;
       try {
@@ -226,6 +249,7 @@ export class CardStore {
       if (status !== "unknown") {
         await writeJson(receipt, {
           status: status === "sent" ? "sent" : "rejected", digest, attempt, outcome: status,
+          ...(status === "sent" && { sequence: (previousReceipt?.sequence ?? 0) + 1, message }),
         });
       }
       return status;

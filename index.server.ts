@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CardStore, registration } from "./server/cards";
 import { queueUnavailableBeforeSend } from "./server/delivery";
 import { sessionGuidance } from "./server/session";
-import { loadSkill } from "./server/skill";
+import { loadSkill, readPluginIcon } from "./server/skill";
 import { addVisualizeRuntime } from "./server/visualize-runtime";
 import { visualizeInventory } from "./server/visualize";
 import { cardId, readCard, saveState, sendFollowUp } from "./shared/cards";
@@ -64,7 +64,12 @@ export default function contribute(server: PluginServerContext) {
     const document = bundled
       ? await addVisualizeRuntime(snapshot.html, bundled.skill.resource, bundled.packageDirectory)
       : { html: snapshot.html };
-    return { ...snapshot, ...document, current: snapshot.current && !agent.archivedAt, stateModelContext: stateReaders.has(agentId) };
+    return {
+      ...snapshot, ...document, current: snapshot.current && !agent.archivedAt,
+      stateModelContext: stateReaders.has(agentId),
+      conversationTitle: agent.current()?.title?.trim() || agentId,
+      icon: bundled ? await readPluginIcon(bundled.packageDirectory) : undefined,
+    };
   });
   server.handle(saveState, async ({ agentId, card, state }, context) => {
     const agent = await conversation(agentId, context);

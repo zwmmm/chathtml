@@ -30,10 +30,18 @@ const accepted = z.object({ ok: z.literal(true) });
 const dataBindings = z.record(z.string(), z.object({ type: z.literal("json"), value: z.json() }));
 export type DataBindings = z.infer<typeof dataBindings>;
 
+export type ConfirmedMessage = z.infer<typeof followUp>;
+
 export const readCard = defineRpc({
   name: "chathtml.read",
   input: address,
-  output: z.object({ html: z.string(), state: state.nullable(), current: z.boolean(), stateModelContext: z.boolean(), bindings: dataBindings.optional() }),
+  output: z.object({
+    html: z.string(), state: state.nullable(), current: z.boolean(), stateModelContext: z.boolean(),
+    bindings: dataBindings.optional(),
+    receipt: followUp.nullable().optional(),
+    conversationTitle: z.string().optional(),
+    icon: z.string().optional(),
+  }),
 });
 export const saveState = defineRpc({
   name: "chathtml.save",
