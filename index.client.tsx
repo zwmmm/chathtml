@@ -11,7 +11,10 @@ function ReplyMarkdown({ item }: PluginTimelineItemProps<{ text: string }>) {
 
 export default function contribute(client: PluginClientContext) {
   const cleanups = [
-    client.addTimelineRenderer({ kind: "card", version: 1, schema: reference, Component: ChatCard }),
+    client.addTimelineRenderer({
+      kind: "card", version: 1, schema: z.union([reference, z.strictObject({ pending: z.literal(true) })]),
+      Component: ChatCard,
+    }),
     client.addTimelineRenderer({
       kind: "markdown", version: 1, schema: z.object({ text: z.string() }), Component: ReplyMarkdown,
     }),

@@ -5,7 +5,9 @@ import { gfm } from "micromark-extension-gfm";
 import { reference } from "../shared/cards";
 
 export function transformReply(text: string, phase: "streaming" | "complete"): PluginTimelineTransformResult | undefined {
-  if (phase !== "complete" || !text.includes("::chathtml{")) return;
+  const marker = "::chathtml{";
+  const streaming = phase === "streaming";
+  if (!text.includes(marker) && !(streaming && /(?:^|\n) {0,3}::[a-z]{0,8}$/.test(text))) return;
   const blocks = fromMarkdown(text, {
     extensions: [gfm()],
     mdastExtensions: [gfmFromMarkdown()],
@@ -31,7 +33,7 @@ export function transformReply(text: string, phase: "streaming" | "complete"): P
     const start = block.position.start.offset;
     const end = block.position.end.offset;
     if (start === undefined || end === undefined) continue;
-    const lines = /(?:^|\r?\n)( {0,3}::chathtml(\{[^\r\n]+\})[ \t]*)(?=\r?\n|$)/g;
+    const lines = /(?:^|\r?\n)( {0,3}(::[^\r\n]*))/g;
     for (const match of text.slice(start, end).matchAll(lines)) {
       const offset = start + match.index + match[0].length - match[1].length;
       const lineStart = offset === 0 ? 0 : text.lastIndexOf("\n", offset - 1) + 1;
@@ -42,14 +44,24 @@ export function transformReply(text: string, phase: "streaming" | "complete"): P
         (child.position?.start.offset ?? Infinity) <= offset &&
         (child.position?.end.offset ?? -1) > offset);
       if (!startsInText) continue;
-      try {
-        const card = reference.safeParse(JSON.parse(match[2]));
-        if (!card.success) continue;
+      const line = match[2].trimEnd();
+      const atStreamEnd = streaming && offset + match[1].length === text.length;
+      if (line.startsWith(marker) && line.endsWith("}")) {
+        try {
+          const card = reference.safeParse(JSON.parse(line.slice(marker.length - 1)));
+          if (!card.success) continue;
+          addMarkdown(lineStart);
+          items.push({ type: "plugin", kind: "card", version: 1, data: card.data });
+          previous = offset + match[1].length;
+          continue;
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      }
+      if (atStreamEnd && (marker.startsWith(line) || line.startsWith(marker))) {
         addMarkdown(lineStart);
-        items.push({ type: "plugin", kind: "card", version: 1, data: card.data });
-        previous = offset + match[1].length;
-      } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error;
+        items.push({ type: "plugin", kind: "card", version: 1, data: { pending: true } });
+        previous = text.length;
       }
     }
   }

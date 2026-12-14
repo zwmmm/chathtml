@@ -18,7 +18,7 @@ const externalLink = z.strictObject({ href: z.url({ protocol: /^https?$/ }).max(
 type Confirmation =
   | { id: number; type: "send"; message: z.infer<typeof followUp>; requestId: string; attempt: number }
   | { id: number; type: "external"; href: string };
-type CardProps = PluginTimelineItemProps<Reference>;
+type CardProps = PluginTimelineItemProps<Reference | { pending: true }>;
 type Snapshot = RpcOutput<typeof readCard>;
 
 function nonce() {
@@ -44,7 +44,13 @@ function Button({ label, action, color, disabled, backgroundColor, borderColor }
 }
 
 export function ChatCard(props: CardProps) {
-  return <CardInstance key={JSON.stringify([props.host.id, props.agentId, props.item.data.key])} {...props} />;
+  const data = props.item.data;
+  const key = "pending" in data ? null : data.key;
+  // Bind a streaming placeholder to its first reference without restarting its animation.
+  const [firstKey, setFirstKey] = useState(key);
+  if (firstKey === null && key !== null) setFirstKey(key);
+  const instance = key === firstKey ? "initial" : key;
+  return <CardInstance key={JSON.stringify([props.host.id, props.agentId, instance])} {...props} />;
 }
 
 // Native plugin builds have no DOM. Only the Web host exposes the live UI stack.
@@ -135,34 +141,33 @@ function useDisclosure(expanded: boolean) {
   };
 }
 
-function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProps) {
+function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
+  const card = "pending" in data ? null : data;
   const read = useRpc(readCard);
   const readRef = useRef(read);
   readRef.current = read;
-  const { id, version, key } = card;
-  const identity = useMemo(() => ({ id, version, key }), [id, version, key]);
+  const { id, version, key } = card ?? {};
+  const identity = useMemo(() => id && version && key ? { id, version, key } : null, [id, version, key]);
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(true);
   const disclosure = useDisclosure(expanded);
   const [viewingReceipt, setViewingReceipt] = useState(false);
   const [receipt, setReceipt] = useState<ConfirmedMessage | null>(null);
-  const [saved, setSaved] = useState(false);
   const [icon, setIcon] = useState<string>();
   const [conversationTitle, setConversationTitle] = useState(agentId);
   const [loaded, setLoaded] = useState<{ snapshot: Snapshot; document: string } | null>(null);
   const [frameReady, setFrameReady] = useState(false);
   const [error, setError] = useState("");
-  const [showLoading, setShowLoading] = useState(false);
+  const [showLoading, setShowLoading] = useState(!card);
   const firstRead = useRef(true);
   const saveTail = useRef<Promise<void>>(Promise.resolve());
-  const saveSequence = useRef(0);
   const font = useSyncExternalStore(subscribeFont, readFont, () => "");
   const appearance = frameTheme(theme, font);
   const currentAppearance = useRef(appearance);
   currentAppearance.current = appearance;
 
   useEffect(() => {
-    if (viewingReceipt) return;
+    if (!identity || viewingReceipt) return;
     let active = true;
     setLoaded(null);
     setFrameReady(false);
@@ -176,7 +181,6 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
     }).then((snapshot) => {
       if (!active || !snapshot) return;
       setIcon(snapshot.icon);
-      setSaved(snapshot.state != null);
       setConversationTitle(snapshot.conversationTitle ?? agentId);
       if (firstRead.current) {
         firstRead.current = false;
@@ -224,8 +228,8 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
     setExpanded(false);
   }
 
-  const title = card.title ?? card.id;
-  const status = viewingReceipt ? "已发送" : saved ? "已保存" : "";
+  const title = card ? card.title ?? card.id : "HTML 预览";
+  const status = viewingReceipt ? "已发送" : "";
   const summary = viewingReceipt
     ? receipt?.title?.replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").trim().slice(0, 80)
     : undefined;
@@ -248,8 +252,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
 
   return (
     <View style={{
-      width: "100%", maxWidth: card.mode === "wide" && !compact ? 1024 : 720,
-      alignSelf: "center", borderColor: palette.border, borderWidth: 1, borderRadius: 16,
+      width: "100%", borderColor: palette.border, borderWidth: 1, borderRadius: 16,
       backgroundColor: palette.surface, overflow: "hidden",
     }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
@@ -277,9 +280,9 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
             </View>
           )}
           {!!status && <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <Icon name={viewingReceipt ? "CircleCheck" : "CloudCheck"} size={15} color={viewingReceipt ? palette.success : palette.secondary} />
+            <Icon name="CircleCheck" size={15} color={palette.success} />
             <Text accessibilityLiveRegion="polite"
-              style={{ color: viewingReceipt ? palette.success : palette.secondary, fontSize: compact ? small : label }}>{status}</Text>
+              style={{ color: palette.success, fontSize: compact ? small : label }}>{status}</Text>
           </View>}
           <Animated.View style={{ transform: [{ rotate: disclosure.rotate }] }}>
             <Icon name="ChevronDown" size={18} color={palette.secondary} />
@@ -315,7 +318,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
                           <Button label="重试" action={retry} color={palette.success} />
                         </View>
                       : loading && showLoading ? <PreviewLoading {...palette} fontSize={label} reduceMotion={disclosure.reduceMotion} /> : null}
-                  {canDisplay && loaded && !error && (
+                  {canDisplay && card && loaded && !error && (
                     <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset, opacity: 0, pointerEvents: "none",
                         ...Platform.select({ web: { visibility: "hidden" } }),
                       }}
@@ -323,11 +326,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
                       <LiveFrame key={attempt} expanded={expanded} agentId={agentId} card={card} theme={theme} appearance={appearance}
                         document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
                         onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
-                          const sequence = ++saveSequence.current;
-                          setSaved(false);
-                          saveTail.current = saveTail.current.then(async () => {
-                            if (await work() && saveSequence.current === sequence) setSaved(true);
-                          });
+                          saveTail.current = saveTail.current.then(work);
                         }} onSent={onSent} />
                     </View>
                   )}
@@ -343,7 +342,7 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
   expanded: boolean; appearance: ReturnType<typeof frameTheme>;
   agentId: string; card: Reference; theme: CardProps["theme"]; document: string; current: boolean;
   conversationTitle: string; onLoad: () => void; onError: (error: string) => void;
-  queueSave: (work: () => Promise<boolean>) => void;
+  queueSave: (work: () => Promise<void>) => void;
   onSent: (message: ConfirmedMessage) => void;
 }) {
   const save = useRpc(saveState);
@@ -387,10 +386,8 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
         try {
           await save({ agentId, card, state: state.data });
           reply(id, true);
-          return true;
         } catch {
           reply(id, false, "未保存。请检查连接、状态大小或卡片版本。");
-          return false;
         }
       });
       return;

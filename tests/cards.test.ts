@@ -64,7 +64,7 @@ test("only standalone complete references outside Markdown code are transformed"
   const sample = "## Before\n\n````text\n```\n" + reference + "\n````\n"
     + "    " + reference + "\n\n<!--\n" + reference + "\n-->\n\n"
     + reference + "\n\n**After**";
-  assert.equal(transformReply(sample, "streaming"), undefined);
+  assert.deepEqual(transformReply(sample, "streaming"), transformReply(sample, "complete"));
   assert.deepEqual(transformReply(sample, "complete")?.items.map((item) => item.kind),
     ["markdown", "card", "markdown"]);
   assert.equal(transformReply('::chathtml{"id":"plan","version":1}', "complete"), undefined);
@@ -75,6 +75,24 @@ test("only standalone complete references outside Markdown code are transformed"
   const output = transformReply("[前][link]\n\n" + linked + "\n\n[后][link]\n\n[link]: /target", "complete");
   assert.deepEqual(output?.items.map((item) => item.kind), ["markdown", "card", "markdown"]);
   assert.match(JSON.stringify(output?.items[0].data), /link\]: \/target/);
+});
+
+test("streaming references show one pending card until the key and closing brace arrive", () => {
+  const ref = '::chathtml{"id":"plan","version":1,"key":"' + "b".repeat(64) + '","title":"[方案](#a)"}';
+  const pending = { type: "plugin", kind: "card", version: 1, data: { pending: true } };
+  for (let length = 2; length < ref.length; length++) {
+    const partial = ref.slice(0, length);
+    const items = transformReply("前文\n\n" + partial, "streaming")?.items;
+    assert.deepEqual(items?.map((item) => item.kind), ["markdown", "card"], partial);
+    assert.deepEqual(items?.[1], pending);
+    assert.equal(transformReply(partial, "complete"), undefined);
+  }
+  assert.deepEqual(transformReply(ref, "streaming"), transformReply(ref, "complete"));
+  assert.deepEqual(transformReply(ref + "\n\n后文\n\n::chathtml{", "streaming")?.items.map(item => item.kind),
+    ["card", "markdown", "card"]);
+  for (const text of ["普通 ::chathtml{", "```\n::chathtml{", "> ::chathtml{", "    ::chathtml{", "::chathtml 示例"]) {
+    assert.equal(transformReply(text, "streaming"), undefined);
+  }
 });
 
 test("follow-up delivery reserves the request before send and keeps one receipt across reloads", async (t) => {
