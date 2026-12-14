@@ -1,0 +1,8 @@
+{
+  "id": "chathtml",
+  "name": "ChatHTML",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.21.3"
+  }
+}
