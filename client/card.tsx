@@ -171,7 +171,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
   const base = theme.fontSize?.base ?? 14;
   const small = theme.fontSize?.sm ?? 12;
   const label = Math.round((small + base) / 2);
-  const inset = compact ? 14 : 18;
+  const inset = compact ? 12 : 14;
   const canDisplay = typeof HtmlFrame !== "undefined";
   const retry = () => {
     setError("");
@@ -196,7 +196,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
           setExpanded(!expanded);
         }}
         style={({ pressed }) => ({
-          minHeight: compact ? 52 : 58, paddingHorizontal: inset, paddingVertical: 8,
+          minHeight: compact ? 48 : 52, paddingHorizontal: inset, paddingVertical: 6,
           justifyContent: "center", outlineOffset: -3,
           borderRadius: 15, borderBottomLeftRadius: expanded ? 0 : 15, borderBottomRightRadius: expanded ? 0 : 15,
           borderBottomWidth: expanded ? 1 : 0, borderBottomColor: palette.subtle,
@@ -224,7 +224,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
       </Pressable>
       {expanded && (viewingReceipt && receipt
         ? <View style={{
-            paddingHorizontal: inset, paddingVertical: 16, flexDirection: compact ? "column" : "row",
+            paddingHorizontal: inset, paddingVertical: 12, flexDirection: compact ? "column" : "row",
             alignItems: compact ? "flex-start" : "center", gap: 8,
           }}>
             <View style={{ flexShrink: 1, flexGrow: 1 }}>
@@ -237,7 +237,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
               setViewingReceipt(false);
             }} color={palette.success} />}
           </View>
-        : <View style={{ paddingHorizontal: inset, paddingVertical: 16 }}>
+        : <View style={{ paddingHorizontal: inset, paddingVertical: 12 }}>
             {!canDisplay
               ? <Text style={{ color: palette.secondary }}>此客户端无法显示 HTML 卡片。</Text>
               : error
