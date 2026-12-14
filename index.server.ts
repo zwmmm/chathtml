@@ -6,6 +6,7 @@ import { CardStore, registration } from "./server/cards";
 import { queueUnavailableBeforeSend } from "./server/delivery";
 import { sessionGuidance } from "./server/session";
 import { loadSkill } from "./server/skill";
+import { addVisualizeRuntime } from "./server/visualize-runtime";
 import { visualizeInventory } from "./server/visualize";
 import { cardId, readCard, saveState, sendFollowUp } from "./shared/cards";
 
@@ -49,10 +50,21 @@ export default function contribute(server: PluginServerContext) {
     return agent;
   }
 
+  async function packagedSkill({ paseo }: PluginHandlerContext) {
+    const packageDirectory = (await paseo.config.get()).config.plugins?.chathtml?.path;
+    if (!packageDirectory) return null;
+    const skill = await loadSkill(packageDirectory, visualizeInventory);
+    return skill ? { skill, packageDirectory } : null;
+  }
+
   server.handle(readCard, async ({ agentId, card }, context) => {
     const agent = await conversation(agentId, context);
     const snapshot = await store.read(agentId, card);
-    return { ...snapshot, current: snapshot.current && !agent.archivedAt, stateModelContext: stateReaders.has(agentId) };
+    const bundled = await packagedSkill(context);
+    const document = bundled
+      ? await addVisualizeRuntime(snapshot.html, bundled.skill.resource, bundled.packageDirectory)
+      : { html: snapshot.html };
+    return { ...snapshot, ...document, current: snapshot.current && !agent.archivedAt, stateModelContext: stateReaders.has(agentId) };
   });
   server.handle(saveState, async ({ agentId, card, state }, context) => {
     const agent = await conversation(agentId, context);
@@ -126,8 +138,7 @@ export default function contribute(server: PluginServerContext) {
     if (allowed("chathtml_read_skill") ||
         (capabilities.appendSystemPrompt && request.labels["chathtml/local-skill-readable"] === "true")) {
       try {
-        const directory = (await paseo.config.get()).config.plugins?.chathtml?.path;
-        if (directory) skill = await loadSkill(directory, visualizeInventory);
+        skill = (await packagedSkill({ paseo }))?.skill ?? null;
       } catch {
         console.warn("ChatHTML could not validate its packaged Visualize bundle.");
       }

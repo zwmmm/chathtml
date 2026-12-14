@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
-import { useRpc, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { Pressable, Text, View } from "react-native";
+import { openExternalUrl, useRpc, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { HtmlFrame, Modal, copyText, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import type { RpcOutput } from "@getpaseo/plugin";
 import { z } from "zod";
@@ -64,7 +64,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
     void readRef.current({ agentId, card: identity }).then((snapshot) => {
       if (active) setLoaded({
         snapshot, document: buildDocument(
-          snapshot.html, snapshot.state, snapshot.current, snapshot.stateModelContext, currentAppearance.current,
+          snapshot.html, snapshot.state, snapshot.current, snapshot.stateModelContext, currentAppearance.current, snapshot.bindings,
         ),
       });
     }).catch(() => {
@@ -200,7 +200,7 @@ function LiveFrame({ agentId, card, theme, document, current, retry }: {
           return;
         }
       } else {
-        await Linking.openURL(operation.href);
+        await openExternalUrl(operation.href);
       }
       close(true);
     } catch {
@@ -235,7 +235,9 @@ function LiveFrame({ agentId, card, theme, document, current, retry }: {
   return (
     <>
       <HtmlFrame ref={frame} html={document} csp={{ resourceDomains: [], connectDomains: [] }}
-        onMessage={onMessage} onError={() => setFrameError("卡片内容或依赖加载失败。")} />
+        onMessage={onMessage} onError={({ type }) => setFrameError(type === "navigation"
+          ? "卡片不能跳转到其他网页。请重新加载卡片。"
+          : "卡片内容或依赖加载失败。")} />
       {frameError && <View style={{ paddingHorizontal: 12 }}>
         <Text style={{ color: theme.colors.statusDanger }} accessibilityLiveRegion="polite">{frameError}</Text>
         <Button label="重新加载" action={retry} color={theme.colors.accent} />

@@ -48,6 +48,10 @@ async function readFile(path: string, max: number, signal?: AbortSignal): Promis
   }
 }
 
+export async function readLocalResource(path: string, max: number): Promise<string> {
+  return new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path, max));
+}
+
 async function list(root: string, allowed: ReadonlySet<string>, prefixes: ReadonlySet<string>, prefix = ""): Promise<string[]> {
   const found: string[] = [];
   for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
@@ -110,6 +114,9 @@ export async function loadSkill(packageDirectory: string, inventory: SkillInvent
     if (path.endsWith(".md")) decoder.decode(data);
   }
   return {
+    async resource(path: string, signal?: AbortSignal) {
+      return decoder.decode(await verified(path, signal));
+    },
     entry: join(root, skillEntry),
     version: manifest.version,
     async read(path = skillEntry, signal?: AbortSignal) {

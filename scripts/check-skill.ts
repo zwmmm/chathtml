@@ -3,14 +3,8 @@ import { loadSkill } from "../server/skill";
 import { visualizeInventory } from "../server/visualize";
 
 async function main() {
-  const skill = await loadSkill(resolve(process.argv.slice(2).find((arg) => arg !== "--optional") ?? "."), visualizeInventory);
-  if (!skill) {
-    if (process.argv.includes("--optional")) {
-      console.log("Visualize bundle absent. Skill discovery will be disabled.");
-      return;
-    }
-    throw new Error("Complete Visualize bundle is missing.");
-  }
+  const skill = await loadSkill(resolve(process.argv[2] ?? "."), visualizeInventory);
+  if (!skill) throw new Error("Complete Visualize bundle is missing.");
   console.log("Visualize " + skill.version + " verified (" + visualizeInventory.files.length + " files).");
 }
 

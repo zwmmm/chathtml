@@ -27,10 +27,13 @@ export const followUp = z.strictObject({
 const address = z.strictObject({ agentId: z.string().min(1).max(256), card: reference });
 const accepted = z.object({ ok: z.literal(true) });
 
+const dataBindings = z.record(z.string(), z.object({ type: z.literal("json"), value: z.json() }));
+export type DataBindings = z.infer<typeof dataBindings>;
+
 export const readCard = defineRpc({
   name: "chathtml.read",
   input: address,
-  output: z.object({ html: z.string(), state: state.nullable(), current: z.boolean(), stateModelContext: z.boolean() }),
+  output: z.object({ html: z.string(), state: state.nullable(), current: z.boolean(), stateModelContext: z.boolean(), bindings: dataBindings.optional() }),
 });
 export const saveState = defineRpc({
   name: "chathtml.save",

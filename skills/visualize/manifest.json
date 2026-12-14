@@ -1,0 +1,220 @@
+{
+  "version": "1.0.97",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 33006,
+      "sha256": "9a6c927a2d0aad93fa0d3c75b592621022d516034f2a43de022f987977b7f82c"
+    },
+    {
+      "path": "agents/openai.yaml",
+      "bytes": 305,
+      "sha256": "8cdd076788a46b32f71c6d1c8dd394c9791fabc9a81e5686c871edb4ea97b4b6"
+    },
+    {
+      "path": "assets/calendar.js",
+      "bytes": 13497,
+      "sha256": "19f40e0a15ae7a9b9a4e17bc53c5bb47c5b21e6d32317d80cf030f9e012c221b"
+    },
+    {
+      "path": "assets/dashboard-sources.js",
+      "bytes": 15787,
+      "sha256": "67eaca4aeb10c8d8ce947c695eaeaab08d8625b8cd296a3cda2f820bb28b2e27"
+    },
+    {
+      "path": "assets/share-shell.css",
+      "bytes": 7384,
+      "sha256": "9907aabef5ef59224a054c023876d58ecf570b3f5489aec89e9fa7e1bc653840"
+    },
+    {
+      "path": "assets/share-shell.js",
+      "bytes": 19404,
+      "sha256": "d59b7c78572f23322f02251889a6c0d0e441523861f90879b6354b548fcfa975"
+    },
+    {
+      "path": "assets/standalone-host-bridge.js",
+      "bytes": 13014,
+      "sha256": "c517ae4f292974bb9af8bbf1010822fc5141191f38b6c931a6da5bcaebd70e78"
+    },
+    {
+      "path": "assets/standalone-shell.js",
+      "bytes": 8806,
+      "sha256": "c0b9f9f41142914d609552e0c1950c9f83a27f889dcc5177fcc018dcfe71cb54"
+    },
+    {
+      "path": "assets/visualize.css",
+      "bytes": 35775,
+      "sha256": "056d5cbc98ee66a128369fedeabf26311cc4836b9d35d03a881eebf070a54c49"
+    },
+    {
+      "path": "assets/visualize.html",
+      "bytes": 21231,
+      "sha256": "5a81e154d24448e77b78cf3edced94c595e286ae637e80ee6c1d968042c2f202"
+    },
+    {
+      "path": "charts/annotations.md",
+      "bytes": 1916,
+      "sha256": "f78d71cbd37324adec3c39c3cd98859d2ef5d12c96c9534517c4b4bd079ce3fa"
+    },
+    {
+      "path": "charts/area.md",
+      "bytes": 944,
+      "sha256": "cfb4c7d5dc5be57ad9ce4786876fbd1a231380110937c8b72b54d4b7d4d5f9e2"
+    },
+    {
+      "path": "charts/bar.md",
+      "bytes": 2450,
+      "sha256": "d4c59a25d382685e9f04d433defab2a51cf4b9ca54d876df9cabb9e6d8cabae3"
+    },
+    {
+      "path": "charts/box-plot.md",
+      "bytes": 1163,
+      "sha256": "1d5357525999a9da0566e7e81b1f253b753689d210ce38188ed0ba0d766dd545"
+    },
+    {
+      "path": "charts/cartesian-inputs.md",
+      "bytes": 1540,
+      "sha256": "c970a709fc29cdba84fdebbb524a6dccdf8e052bd7f9fbf71c1a47315b39cce6"
+    },
+    {
+      "path": "charts/composition.md",
+      "bytes": 657,
+      "sha256": "03723a12bffa8f8aae8b78949414e9c70408a1bde0f353f521c003cbc787fce4"
+    },
+    {
+      "path": "charts/controls.md",
+      "bytes": 1736,
+      "sha256": "8efda741134362b27d07cb70c97133a45159d8a3e0e33a7890426f81a48302ea"
+    },
+    {
+      "path": "charts/coordinated.md",
+      "bytes": 866,
+      "sha256": "5e71d6f6bb5c7f497b09e9400a9ae15ee60632b32c5df1f0cf03a5dc4af36c38"
+    },
+    {
+      "path": "charts/funnel.md",
+      "bytes": 807,
+      "sha256": "399e03acf66d033401ad55907b43ad2c079aac5ee26f847aff0ff4d07d735d5f"
+    },
+    {
+      "path": "charts/heatmap.md",
+      "bytes": 967,
+      "sha256": "58237f63db2aae3d4473daf1972df3e59e0bcb0451736c0a21ea054e3f57d730"
+    },
+    {
+      "path": "charts/histogram.md",
+      "bytes": 1823,
+      "sha256": "8a915627e5b9bb39b0c0beb0126d1b3d4128bdc259405e6e394dcd4866ee1d06"
+    },
+    {
+      "path": "charts/instructions.md",
+      "bytes": 9226,
+      "sha256": "f7129d02fcc5a54c656f3629889504d0509327b00f722af0f917a8dd63e175da"
+    },
+    {
+      "path": "charts/line.md",
+      "bytes": 1168,
+      "sha256": "fe06552fbdb9ad75539e3416764853c1eb89f98f5e9b9453caa16a74c97f31bf"
+    },
+    {
+      "path": "charts/pie.md",
+      "bytes": 1488,
+      "sha256": "b1bdf7549e657884111c0c7874d2771a75b6c11cbc714cf4e42542398237d4c0"
+    },
+    {
+      "path": "charts/public-api.d.ts",
+      "bytes": 10002,
+      "sha256": "3aea535773efa077aba68bba8e924d47b5d62d957cc8487a822b19d867426144"
+    },
+    {
+      "path": "charts/ranking.md",
+      "bytes": 643,
+      "sha256": "38129e16e1821eb8058630ffc05d03050b30075e6b441817b72841dd0063479c"
+    },
+    {
+      "path": "charts/sankey.md",
+      "bytes": 1086,
+      "sha256": "4ff5b744257221efa6f2f09bebca3b9ad84a0d211decf3cb621e242542085b67"
+    },
+    {
+      "path": "charts/scatter.md",
+      "bytes": 2099,
+      "sha256": "dd8b609788fb613c8a87a4104f8349d697a73960c283db6014b92dbf1acd34a0"
+    },
+    {
+      "path": "charts/sparkline.md",
+      "bytes": 610,
+      "sha256": "543495dc76982ff467ef1d0636d6954e3b0c87c82b5e851a924c0fcbb5c9d7fb"
+    },
+    {
+      "path": "charts/waterfall.md",
+      "bytes": 740,
+      "sha256": "db174ebd76a11a563a30532ecb5b0c8b5639fe771c0daa36d60f7c7120d2e1a4"
+    },
+    {
+      "path": "maps.md",
+      "bytes": 1500,
+      "sha256": "e7d4495292a0164dd17058fe5cd297e5196e067286b5536cb32890cd70b83f2f"
+    },
+    {
+      "path": "mockups.md",
+      "bytes": 7765,
+      "sha256": "06b7947cbeacfd845ce06431ff7db7a86a3d23d97abcc64b89d670dd747e4031"
+    },
+    {
+      "path": "scripts/chart_check.NOTICES.txt",
+      "bytes": 47092,
+      "sha256": "49af0edc450916ef3e61ebbb874e81474bcde9c6c255eefe1ed658fe4b77ee9f"
+    },
+    {
+      "path": "scripts/chart_check.mjs",
+      "bytes": 3602467,
+      "sha256": "51cae741b87bb395972996641de73ce33ba99fe87a69cf63c83417d8d0f19506"
+    },
+    {
+      "path": "scripts/chart_structure.py",
+      "bytes": 2200,
+      "sha256": "22246223dce06856fe1fcac2e0db2f77febe992a97b34a8ab384ade8ddc92e96"
+    },
+    {
+      "path": "scripts/connector_mocks.py",
+      "bytes": 16147,
+      "sha256": "a8808b9ebc49c7abace13030d15d24233dd8a74bee46e373786577ae9c37c617"
+    },
+    {
+      "path": "scripts/render.py",
+      "bytes": 40899,
+      "sha256": "cd072d5fb8027bf9a1c9c59aa2e4abe12590face5a5f548d44154880ba66c2a3"
+    },
+    {
+      "path": "technical-illustrations.md",
+      "bytes": 8871,
+      "sha256": "4a55ba7e2e4ed9dd1138f62dfce119d8e9d01a4bff79c0d6cab99d51d475491c"
+    },
+    {
+      "path": "tweak.md",
+      "bytes": 5358,
+      "sha256": "bb814838c6269fcb893ad9ae393ce5a01e06302196d90aa1ab8061544bf2fcad"
+    },
+    {
+      "path": "widgets/calendar.md",
+      "bytes": 5546,
+      "sha256": "36e5a5f88a8804937261a6e082ac414204fc9ecdd8d604e4f59efd06c5909229"
+    },
+    {
+      "path": "widgets/flamechart.md",
+      "bytes": 3130,
+      "sha256": "840f990e00587d0a85b1577d69af13e45ab86aafb24717c08ea1277b813c388e"
+    },
+    {
+      "path": "widgets/stacktrace.md",
+      "bytes": 3364,
+      "sha256": "614caee500f38e1ba39381fd0f0bfb1e22b3ff96c377c11d120be2ef77516b3e"
+    },
+    {
+      "path": "widgets/waterfall.md",
+      "bytes": 3287,
+      "sha256": "03e5d878fd9c0a70aea67ff46928c9bafd4fe004776ad6ca73e5d529f20c6ea9"
+    }
+  ]
+}

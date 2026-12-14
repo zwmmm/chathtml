@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import type { State } from "../shared/cards";
+import type { DataBindings, State } from "../shared/cards";
 
 export function frameTheme({ colors }: PluginTheme) {
   function channel(hex: string) {
@@ -25,6 +25,9 @@ export function frameTheme({ colors }: PluginTheme) {
       "--accent-foreground": colors.accentForeground,
       "--border": colors.border,
       "--destructive": colors.statusDanger,
+      "--primary": colors.accent,
+      "--primary-foreground": colors.accentForeground,
+      "--ring": colors.accent,
     },
   };
 }
@@ -41,10 +44,29 @@ let appearance = initial.appearance;
 const statePersistence = initial.current ? "local" : "none";
 const stateModelContext = initial.stateModelContext ? "untrusted" : "none";
 let gesture = false;
+let clicked = false;
 
 function report(text) {
   document.getElementById("chathtml-status").textContent = text;
 }
+
+const visualization = initial.bindings && Object.freeze({
+  get bindings() { return JSON.parse(JSON.stringify(initial.bindings)); },
+  onData(name, callback) {
+    if (typeof callback !== "function") throw new TypeError("onData requires a callback");
+    let active = true;
+    queueMicrotask(() => {
+      if (active && Object.hasOwn(initial.bindings, name)) {
+        callback(JSON.parse(JSON.stringify(initial.bindings[name].value)));
+      }
+    });
+    return () => { active = false; };
+  }
+});
+window.addEventListener("pagehide", () => {
+  for (const operation of pending.values()) clearTimeout(operation.timeout);
+  pending.clear();
+}, { once: true });
 
 function syncGlobals() {
   document.documentElement.dataset.theme = appearance.theme;
@@ -53,7 +75,7 @@ function syncGlobals() {
     document.documentElement.style.setProperty(key, value);
   }
   window.dispatchEvent(new CustomEvent("chathtml:set_globals", {
-    detail: { globals: { ...appearance, widgetState, statePersistence, stateModelContext } }
+    detail: { globals: { ...appearance, widgetState, statePersistence, stateModelContext, visualization } }
   }));
 }
 
@@ -85,12 +107,20 @@ window.addEventListener("message", ({ data, source }) => {
   else operation.resolve(data.result);
 });
 
-for (const name of ["click", "submit"]) {
+for (const name of ["click", "auxclick", "submit"]) {
   window.addEventListener(name, (event) => {
+    if (name === "auxclick" && event.button !== 1) return;
     if (event.isTrusted) {
-      gesture = true;
-      setTimeout(() => { gesture = false; }, 0);
+      gesture = name !== "auxclick";
+      clicked = name !== "submit";
+      setTimeout(() => { gesture = clicked = false; }, 0);
     }
+    if (name === "submit") return event.preventDefault();
+    const link = event.target?.closest?.("a,area");
+    const href = link?.getAttribute("href") ?? link?.getAttribute("xlink:href");
+    if (href == null) return;
+    event.preventDefault();
+    if (event.isTrusted) api.openExternal({ href }).catch((error) => report(error.message));
   }, true);
 }
 
@@ -102,6 +132,7 @@ const api = {
   get visualizationStyleVariables() { return appearance.visualizationStyleVariables; },
   statePersistence,
   stateModelContext,
+  ...visualization && { visualization },
   async setWidgetState(next) {
     try {
       if (!initial.current) throw new Error("历史版本仅供查看。");
@@ -133,8 +164,10 @@ const api = {
     }
   },
   openExternal(link) {
-    if (!gesture) return Promise.resolve(false);
-    return request("external", link);
+    const href = link?.href;
+    if (!clicked || typeof href !== "string" || !/^https?:\/\//i.test(href)) return Promise.resolve(false);
+    clicked = false;
+    return request("external", { href });
   }
 };
 Object.defineProperty(window, "ChatHTML", { value: Object.freeze(api) });
@@ -149,6 +182,7 @@ export function buildDocument(
   current: boolean,
   stateModelContext: boolean,
   appearance: ReturnType<typeof frameTheme>,
+  bindings?: DataBindings,
 ) {
   return `<style>
 html {background:var(--background);color:var(--foreground);font: 14px system-ui,sans-serif;overflow-wrap:anywhere}
@@ -159,7 +193,7 @@ button,input,select,textarea {font:inherit;accent-color:var(--accent)}
 :focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 #chathtml-status:empty {display:none}
 </style><div id="chathtml-status" role="status"></div><script>(() => {
-const initial = ${scriptJson({ state, current, stateModelContext, appearance })};
+const initial = ${scriptJson({ state, current, stateModelContext, appearance, bindings })};
 ${bridge}
 })();</script>${html}`;
 }

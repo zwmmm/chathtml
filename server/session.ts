@@ -24,7 +24,7 @@ export function sessionGuidance(
   if (canRead) {
     tools.push(defineAgentTool({
       name: readName,
-      description: intent + " Read the full package guide on demand before authoring. Omit path for the main guide, or select a relative Markdown guide linked from it.",
+      description: intent + " Read the package guide before authoring when this version is not already in context. Omit path for the main guide, or select a relative Markdown guide linked from it.",
       input: z.strictObject({ path: z.string().max(240).optional() }),
       async execute({ path }, { signal }) {
         return { text: await skill.read(path, signal) };
@@ -37,13 +37,13 @@ export function sessionGuidance(
     : " Registration is unavailable. Answer normally and omit ChatHTML references.";
   if (register) {
     const readBeforeAuthoring = canRead
-      ? " Before authoring, read the verified guide via chathtml_read_skill."
+      ? " Before authoring, use chathtml_read_skill if the verified guide is not already in context."
       : guide;
     tools.push({ ...register, description: intent + readBeforeAuthoring + " " + register.description });
   }
 
   const guidance = append && (guide || canRead || register)
-    ? intent + guide + (guide ? toolHint : canRead ? " Read chathtml_read_skill only when needed for authoring." : "") + registerHint
+    ? intent + guide + (guide ? toolHint : canRead ? " Use chathtml_read_skill only when needed for authoring." : "") + registerHint
     : undefined;
   return { tools, guidance };
 }
