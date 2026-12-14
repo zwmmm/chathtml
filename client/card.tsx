@@ -83,39 +83,55 @@ function useDisclosure(expanded: boolean) {
   const reduceMotion = useReduceMotion();
   const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
   const [mounted, setMounted] = useState(expanded);
-  const [moving, setMoving] = useState(false);
-  const [height, setHeight] = useState(0);
-  const previous = useRef(expanded);
+  const [height] = useState(() => new Animated.Value(0));
+  const [contentHeight, setHeight] = useState<number>();
+  const initialLayout = useRef(true);
 
   useLayoutEffect(() => {
-    const changed = previous.current !== expanded;
-    previous.current = expanded;
     const toValue = expanded ? 1 : 0;
-    if (reduceMotion || !changed) {
+    if (expanded) setMounted(true);
+    if (reduceMotion) {
       progress.setValue(toValue);
-      setMounted(expanded);
-      setMoving(false);
       return;
     }
-    setMounted(true);
-    setMoving(true);
-    const animation = Animated.timing(progress, {
-      toValue, duration: expanded ? 190 : 160, easing: Easing.out(Easing.cubic),
+    const turn = Animated.timing(progress, {
+      toValue, duration: 220, easing: Easing.inOut(Easing.quad),
       useNativeDriver: false, isInteraction: false,
     });
-    animation.start(({ finished }) => {
-      if (!finished) return;
-      setMoving(false);
-      setMounted(expanded);
-    });
-    return () => animation.stop();
+    turn.start();
+    return () => turn.stop();
   }, [expanded, progress, reduceMotion]);
+
+  // Keep the animated pixel height independent of the skeleton and iframe measurements.
+  const target = expanded ? contentHeight : 0;
+  useLayoutEffect(() => {
+    if (target === undefined) return;
+    function finish() {
+      if (!expanded) {
+        setMounted(false);
+        setHeight(undefined);
+      }
+    }
+    if (reduceMotion || initialLayout.current) {
+      initialLayout.current = false;
+      height.setValue(target);
+      finish();
+      return;
+    }
+    const slide = Animated.timing(height, {
+      toValue: target, duration: expanded ? 260 : 220,
+      easing: Easing.bezier(0.32, 0, 0.2, 1),
+      useNativeDriver: false, isInteraction: false,
+    });
+    slide.start(({ finished }) => { if (finished) finish(); });
+    return () => slide.stop();
+  }, [expanded, height, reduceMotion, target]);
 
   return {
     mounted,
     reduceMotion,
     setHeight,
-    bodyStyle: moving ? { height: Animated.multiply(progress, height), opacity: progress } : undefined,
+    bodyStyle: initialLayout.current || reduceMotion ? undefined : { height },
     rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }),
   };
 }
@@ -272,7 +288,7 @@ function CardInstance({ agentId, item: { data: card }, theme, layout }: CardProp
       {disclosure.mounted && (
         <Animated.View style={[{ overflow: "hidden", pointerEvents: expanded ? "auto" : "none" }, disclosure.bodyStyle]}
           aria-hidden={!expanded} importantForAccessibility={expanded ? "auto" : "no-hide-descendants"}>
-          <View onLayout={(event) => disclosure.setHeight(event.nativeEvent.layout.height)}>
+          <View style={{ flexShrink: 0 }} onLayout={(event) => disclosure.setHeight(event.nativeEvent.layout.height)}>
             {viewingReceipt && receipt && !(closingReceipt && loaded?.document)
               ? <View style={{
                   paddingHorizontal: inset, paddingVertical: 12, flexDirection: compact ? "column" : "row",
