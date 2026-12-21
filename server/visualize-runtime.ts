@@ -60,6 +60,12 @@ export async function addVisualizeRuntime(fragment: string, resource: ((path: st
 
   const frontend: string[] = [];
   const tail: string[] = [];
+  if (/\bmountChart\s*\(|\bdata-viz-chart\b/.test(fragment)) {
+    const root = join(await realpath(packageDirectory), "server", "charts");
+    const sources = await Promise.all(["cartesian.js", "special.js", "element.js"].map(
+      file => readLocalResource(join(root, file), 256 * 1024)));
+    frontend.push(script(`(() => { "use strict";\n${sources.join("\n")}\n})();`, "chathtml-charts"));
+  }
   if (/\bdata-tooltip(?:[\s="'])/.test(fragment)) {
     const [core, dom] = await Promise.all([
       dependency(packageDirectory, "@floating-ui/core"),

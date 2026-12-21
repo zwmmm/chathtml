@@ -4,17 +4,19 @@ Read this, the selected family and applicable guides in one batch, skipping alre
 
 ## Runtime
 
-ChatHTML cards cannot load external scripts. Use native SVG or Canvas with this guide’s design constraints and the family’s data model when the pinned implementation is unavailable locally. The following pin and module examples document the component API for supported environments. Do not copy remote imports into a ChatHTML card.
+ChatHTML injects a local implementation of the Visualize charts 1.2.3 interface in the card iframe. Use `window.mountChart` directly, without imports, remote URLs or a build step. A JSON block alone does not mount a chart. For independent plots, repeat the section with unique IDs and mount each container. For a comparison, pass only `{ "charts": [first, second] }` or three complete charts in that array. Panels wrap at narrow widths.
+
+Use a section with data-viz-composition, an owned div with data-viz-container, and a script type="application/json" with data-viz-chart holding strict JSON. A module script parses that JSON and passes the container and full config; it synchronously returns an element, rendering async. Update complete `chart.config`; nested mutation does not render. No `ready/update/dispose` handle. Keep controls outside, IDs unique and lookups consistent. Initialize defaults, mount once, update data/readouts; disable controls until ready or retain pending selections. Reveal hidden panels before mounting. Runtime owns geometry/theme/legend/tooltips/loading/errors and cleanup; clean up only your own listeners/timers. Keep the native legend and default palette unless the user requests customization. For custom legends, share explicit colors with spec.colors; --chart-\* variables are chart-scoped. Literal labels support `<`, `&` and quotes; escape `<` in script JSON as `\u003c`. Never change network policy.
+
+Version metadata for the offline checker only. Do not import this URL in a card.
 
 ```yaml
 chart_base_url: "https://persistent.oaistatic.com/plugins/visualize/charts/1.2.3"
 ```
 
-Import `mountChart` from `{{CHART_BASE_URL}}/element.js`; keep this pin. Use a section with data-viz-composition, an owned div with data-viz-container, and a script type="application/json" with data-viz-chart holding strict JSON. A module script imports mountChart, parses that JSON and passes the container and full config; it synchronously returns an element, rendering async. Update complete `chart.config`; nested mutation does not render. No `ready/update/dispose` handle. Keep controls outside, IDs unique and lookups consistent. Initialize defaults, mount once, update data/readouts; disable controls until ready or retain pending selections. Reveal hidden panels before mounting. Runtime owns geometry/theme/legend/tooltips/loading/errors and cleanup; clean up only your own listeners/timers. Keep the native legend and default palette unless the user requests customization. For custom legends, share explicit colors with spec.colors; --chart-\* variables are chart-scoped. Literal labels support `<`, `&` and quotes; escape `<` in script JSON as `\u003c`. Never change network policy/pin.
-
 ### Canonical mounting example
 
-Use this wiring for every family; replace the data and `spec` using its guide. Resolve `{{CHART_BASE_URL}}` from the pin above before writing the HTML.
+Use this wiring for every family; replace the data and `spec` using its guide.
 
 ```html
 <section id="monthly-usage" data-viz-composition>
@@ -34,10 +36,9 @@ Use this wiring for every family; replace the data and `spec` using its guide. R
   </script>
 </section>
 <script type="module">
-  import { mountChart } from "{{CHART_BASE_URL}}/element.js";
   const root = document.getElementById("monthly-usage");
   const config = JSON.parse(root.querySelector("[data-viz-chart]").textContent);
-  const chart = mountChart(root.querySelector("[data-viz-container]"), config);
+  const chart = window.mountChart(root.querySelector("[data-viz-container]"), config);
 </script>
 ```
 

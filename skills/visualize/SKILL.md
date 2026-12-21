@@ -278,7 +278,7 @@ For geographic maps, including maps within another visualization, read [maps.md]
 <!-- BEGIN CODEX-ONLY CHARTS -->
 ### Standard Chart Families
 
-For standard chart components, the selected family and shared contract govern rendering, composition and validation, taking precedence over general guidance for this chart artifact only, including its surrounding text, tables and controls. A chart composition may include a short analytical summary and an exact-values table. For ChatHTML, the offline card policy always applies. Use the fallback below if the runtime is unavailable locally.
+For standard chart components, the selected family and shared contract govern rendering, composition and validation, taking precedence over general guidance for this chart artifact only, including its surrounding text, tables and controls. A chart composition may include a short analytical summary and an exact-values table. For ChatHTML, the offline card policy always applies. Use the built-in offline `mountChart` compatibility runtime for supported charts. Supply JSON and the local mounting script in `charts/instructions.md`. Do not import scripts or draw these charts by hand. Use fallback for unsupported requirements.
 
 These are built-in chart families that are higher quality and faster to render. If any are relevant to the user's request, read the relevant chart family file(s) and applicable shared chart guides to provide a complete visualization. Each family file contains its exact interface; the shared instructions contain the complete working HTML mounting example. Write or adapt freely; copying is optional.
 

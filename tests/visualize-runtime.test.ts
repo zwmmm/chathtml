@@ -43,3 +43,12 @@ test("accepts only an export-compatible embedded JSON declaration", async () => 
   await assert.rejects(assemble(wrap(declaration.replace("\\u003c5", "<5"))), /declaration/);
   await assert.rejects(assemble(wrap(declaration.replace("\\u003c5", "测".repeat(11_000)))), /declaration/);
 });
+
+test("loads mountChart before local chart code without a network import", async () => {
+  const fragment = '<div id="root"></div><script type="module">mountChart(document.querySelector("#root"), window.config)</script>';
+  const { html } = await addVisualizeRuntime(fragment, read, resolve("."));
+  const runtime = html.match(/<script id="chathtml-charts">([\s\S]*?)<\/script>/);
+  assert.ok(runtime && html.indexOf(runtime[0]) < html.indexOf(fragment));
+  assert.doesNotThrow(() => new Function(runtime[1]));
+  assert.doesNotMatch(runtime[1], /import\s*\(|https:\/\//);
+});

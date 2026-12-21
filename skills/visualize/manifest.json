@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 34532,
-      "sha256": "73e57cd5d4a8b60398dea423957fb4765333a5fc7e4ea4a5e5e157b427bb4a56"
+      "bytes": 34718,
+      "sha256": "fd5dad99dd9659a4afae816f0b1fd0c12d105cdd1cb988718d4725cbb8814a28"
     },
     {
       "path": "agents/openai.yaml",
@@ -108,8 +108,8 @@
     },
     {
       "path": "charts/instructions.md",
-      "bytes": 9226,
-      "sha256": "f7129d02fcc5a54c656f3629889504d0509327b00f722af0f917a8dd63e175da"
+      "bytes": 9184,
+      "sha256": "f16ac690b33157456d608e16876c2eef9bd2c4a44b6128ce3af0f6ad01d5aa80"
     },
     {
       "path": "charts/line.md",
