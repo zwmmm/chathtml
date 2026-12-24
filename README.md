@@ -4,9 +4,9 @@ English · [简体中文](README.zh-CN.md)
 
 **Interact with a reply as it streams.** Switch a report from four weeks to twelve while the agent is still writing. The totals update immediately, and the chart uses your selection when it appears.
 
-[![Paseo product review with a 12-week trend and controls for downloads and releases](assets/promo/cover.en.png)](assets/promo/demo.en.mp4)
+[![Paseo product review with a 12-week trend and controls for downloads and releases](assets/promo/cover.en.png)](https://cdn.jsdelivr.net/gh/zwmmm/chathtml@9dfa57e418ef8e82da8c2c3028bf52f5a789f25c/assets/promo/demo.en.mp4)
 
-[Watch the English demo (13.5 s)](assets/promo/demo.en.mp4) · [观看中文演示（12.7 秒）](assets/promo/demo.zh-CN.mp4)
+[Watch the English demo (13.5 s)](https://cdn.jsdelivr.net/gh/zwmmm/chathtml@9dfa57e418ef8e82da8c2c3028bf52f5a789f25c/assets/promo/demo.en.mp4) · [观看中文演示（12.7 秒）](https://cdn.jsdelivr.net/gh/zwmmm/chathtml@9dfa57e418ef8e82da8c2c3028bf52f5a789f25c/assets/promo/demo.zh-CN.mp4)
 
 ## Install
 

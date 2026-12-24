@@ -4,9 +4,9 @@
 
 **边生成，边操作。** 在报告生成时把「近 4 周」切到「近 12 周」，下载量和发布次数会立即更新。接着出现的趋势图也会按你选的 12 周绘制。
 
-[![Paseo 产品调研报告，可切换时间范围、下载量和发布次数](assets/promo/cover.zh-CN.png)](assets/promo/demo.zh-CN.mp4)
+[![Paseo 产品调研报告，可切换时间范围、下载量和发布次数](assets/promo/cover.zh-CN.png)](https://cdn.jsdelivr.net/gh/zwmmm/chathtml@9dfa57e418ef8e82da8c2c3028bf52f5a789f25c/assets/promo/demo.zh-CN.mp4)
 
-[观看中文演示（12.7 秒）](assets/promo/demo.zh-CN.mp4) · [Watch in English (13.5 s)](assets/promo/demo.en.mp4)
+[观看中文演示（12.7 秒）](https://cdn.jsdelivr.net/gh/zwmmm/chathtml@9dfa57e418ef8e82da8c2c3028bf52f5a789f25c/assets/promo/demo.zh-CN.mp4) · [Watch in English (13.5 s)](https://cdn.jsdelivr.net/gh/zwmmm/chathtml@9dfa57e418ef8e82da8c2c3028bf52f5a789f25c/assets/promo/demo.en.mp4)
 
 ## 安装
 
