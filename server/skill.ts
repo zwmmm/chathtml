@@ -51,12 +51,6 @@ async function readFile(path: string, max: number, signal?: AbortSignal): Promis
   }
 }
 
-export async function readPluginIcon(directory: string): Promise<string | undefined> {
-  const root = await realpath(directory);
-  const file = await readFile(join(root, "assets", "icon.png"), 128 * 1024).catch(() => null);
-  return file ? "data:image/png;base64," + file.toString("base64") : undefined;
-}
-
 export async function readLocalResource(path: string, max: number): Promise<string> {
   return new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path, max));
 }

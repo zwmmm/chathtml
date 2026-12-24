@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Animated, Easing, Image, Platform, Pressable, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
 import { openExternalUrl, useRpc, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { HtmlFrame, Icon, Modal, copyText, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import type { RpcOutput } from "@getpaseo/plugin";
@@ -8,7 +8,9 @@ import { followUp, readCard, saveState, sendFollowUp, stateInput, type Confirmed
 import { buildDocument, frameTheme } from "./document";
 import { useMessages } from "./messages";
 import type { MessageKey } from "./copy";
-import { PreviewLoading, useReduceMotion } from "./preview-loading";
+import { Card } from "./ui/card";
+import { appearance as cardTheme, UITheme } from "./ui/theme";
+import { PreviewLoading } from "./preview-loading";
 
 const request = z.strictObject({
   channel: z.literal("chathtml"),
@@ -82,64 +84,8 @@ export function subscribeFont(update: () => void) {
 function cardPalette({ colors }: CardProps["theme"]) {
   return {
     surface: colors.surface0, soft: colors.surface1, border: colors.border, subtle: colors.surface2,
-    text: colors.foreground, secondary: colors.foregroundMuted, success: colors.statusSuccess,
+    text: colors.foreground, secondary: colors.foregroundMuted,
     active: colors.accent, onActive: colors.accentForeground,
-  };
-}
-
-function useDisclosure(expanded: boolean) {
-  const reduceMotion = useReduceMotion();
-  const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
-  const [visible, setVisible] = useState(expanded);
-  const [height] = useState(() => new Animated.Value(0));
-  const [contentHeight, setHeight] = useState<number>();
-  const initialLayout = useRef(true);
-
-  useLayoutEffect(() => {
-    const toValue = expanded ? 1 : 0;
-    if (expanded) setVisible(true);
-    if (reduceMotion) {
-      progress.setValue(toValue);
-      return;
-    }
-    const turn = Animated.timing(progress, {
-      toValue, duration: 220, easing: Easing.inOut(Easing.quad),
-      useNativeDriver: false, isInteraction: false,
-    });
-    turn.start();
-    return () => turn.stop();
-  }, [expanded, progress, reduceMotion]);
-
-  // Keep the animated pixel height independent of the skeleton and iframe measurements.
-  const target = expanded ? contentHeight : 0;
-  useLayoutEffect(() => {
-    if (target === undefined) return;
-    function finish() {
-      if (!expanded) setVisible(false);
-    }
-    if (reduceMotion || initialLayout.current) {
-      initialLayout.current = false;
-      height.setValue(target);
-      finish();
-      return;
-    }
-    const slide = Animated.timing(height, {
-      toValue: target, duration: expanded ? 260 : 220,
-      easing: Easing.bezier(0.32, 0, 0.2, 1),
-      useNativeDriver: false, isInteraction: false,
-    });
-    slide.start(({ finished }) => { if (finished) finish(); });
-    return () => slide.stop();
-  }, [expanded, height, reduceMotion, target]);
-
-  return {
-    visible,
-    reduceMotion,
-    setHeight,
-    bodyStyle: !visible
-      ? { height: 0, ...Platform.select({ web: { visibility: "hidden" } }) }
-      : initialLayout.current || reduceMotion ? undefined : { height },
-    rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }),
   };
 }
 
@@ -152,11 +98,7 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
   const { id, version, key } = card ?? {};
   const identity = useMemo(() => id && version && key ? { id, version, key } : null, [id, version, key]);
   const [attempt, setAttempt] = useState(0);
-  const [expanded, setExpanded] = useState(true);
-  const disclosure = useDisclosure(expanded);
-  const [viewingReceipt, setViewingReceipt] = useState(false);
   const [receipt, setReceipt] = useState<ConfirmedMessage | null>(null);
-  const [icon, setIcon] = useState<string>();
   const [conversationTitle, setConversationTitle] = useState(agentId);
   const [loaded, setLoaded] = useState<{ snapshot: Snapshot; document: string } | null>(null);
   const [frameReady, setFrameReady] = useState(false);
@@ -170,7 +112,7 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
   currentAppearance.current = appearance;
 
   useEffect(() => {
-    if (!identity || viewingReceipt) return;
+    if (!identity || receipt) return;
     let active = true;
     setLoaded(null);
     setFrameReady(false);
@@ -183,14 +125,11 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
       if (active) return readRef.current({ agentId, card: identity });
     }).then((snapshot) => {
       if (!active || !snapshot) return;
-      setIcon(snapshot.icon);
       setConversationTitle(snapshot.conversationTitle ?? agentId);
       if (firstRead.current) {
         firstRead.current = false;
         if (snapshot.receipt) {
           setReceipt(snapshot.receipt);
-          setViewingReceipt(true);
-          setExpanded(false);
           setLoaded({ snapshot, document: "" });
           return;
         }
@@ -207,9 +146,9 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
       active = false;
       clearTimeout(timer);
     };
-  }, [agentId, identity, attempt, viewingReceipt]);
+  }, [agentId, identity, attempt, receipt]);
 
-  const loading = expanded && !viewingReceipt && !frameReady && !error;
+  const loading = !receipt && !frameReady && !error;
   useEffect(() => {
     if (!loading) {
       setShowLoading(false);
@@ -220,28 +159,14 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
   }, [loading]);
 
   useEffect(() => {
-    if (viewingReceipt || !loaded || frameReady || error) return;
+    if (receipt || !loaded || frameReady || error) return;
     const timer = setTimeout(() => setError("loadTimeout"), 30_000);
     return () => clearTimeout(timer);
-  }, [viewingReceipt, loaded, frameReady, error]);
+  }, [receipt, loaded, frameReady, error]);
 
-  function onSent(message: ConfirmedMessage) {
-    setReceipt(message);
-    setViewingReceipt(true);
-    setExpanded(false);
-  }
-
-  const title = card ? card.title ?? card.id : t("preview");
-  const status = viewingReceipt ? t("sent") : "";
-  const summary = viewingReceipt
-    ? receipt?.title?.replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").trim().slice(0, 80)
-    : undefined;
-  const compact = layout.compact;
   const palette = cardPalette(theme);
-  const base = theme.fontSize?.base ?? 14;
-  const small = theme.fontSize?.sm ?? 12;
-  const label = Math.round((small + base) / 2);
-  const inset = compact ? 12 : 14;
+  const look = cardTheme(theme, font, t);
+  const inset = layout.compact ? 12 : 16;
   const canDisplay = typeof HtmlFrame !== "undefined";
   const retry = () => {
     setError("");
@@ -249,100 +174,51 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
     setFrameReady(false);
     setAttempt((value) => value + 1);
   };
-  const summaryText = summary ? (
-    <Text numberOfLines={1} style={{ color: palette.secondary, fontSize: label, flexShrink: 1 }}>{summary}</Text>
-  ) : null;
-
   return (
-    <View style={{
-      width: "100%", borderColor: palette.border, borderWidth: 1, borderRadius: 16,
-      backgroundColor: palette.surface, overflow: "hidden",
-    }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
-        accessibilityLabel={[expanded ? t("collapse") : t("expand"), title, status, summary].filter(Boolean).join(", ")}
-        onPress={() => {
-          if (viewingReceipt && loaded?.document) setLoaded({ snapshot: loaded.snapshot, document: "" });
-          setExpanded((open) => !open);
-        }}
-        style={({ pressed }) => ({
-          minHeight: compact ? 48 : 52, paddingHorizontal: inset, paddingVertical: 6,
-          justifyContent: "center", outlineOffset: -3,
-          borderRadius: 15, borderBottomLeftRadius: expanded ? 0 : 15, borderBottomRightRadius: expanded ? 0 : 15,
-          borderBottomWidth: expanded ? 1 : 0, borderBottomColor: palette.subtle,
-          backgroundColor: pressed ? palette.soft : palette.surface,
-        })}>
-        <View style={{ flexDirection: "row", gap: compact ? 8 : 10, alignItems: "center" }}>
-          <View style={{ width: compact ? 20 : 22, height: compact ? 20 : 22 }}>
-            {icon ? <Image accessible={false} source={{ uri: icon }} style={{ width: "100%", height: "100%" }} />
-              : <Icon name="CodeXml" size={compact ? 20 : 22} color={palette.secondary} />}
-          </View>
-          <Text numberOfLines={1} style={{ color: palette.text, flex: 1, fontSize: compact ? label : base, fontWeight: "600" }}>{title}</Text>
-          {!compact && summaryText && (
-            <View style={{ flexShrink: 1, maxWidth: "40%", borderRightWidth: 1, borderRightColor: palette.border, paddingRight: 14 }}>
-              {summaryText}
+    <UITheme.Provider value={look}>
+      <Card style={{ padding: inset, overflow: "hidden" }}>
+        {receipt ? (
+          <View style={{ flexDirection: layout.compact ? "column" : "row",
+            alignItems: layout.compact ? "flex-start" : "center", gap: 8 }}>
+            <View style={{ flexShrink: 1, flexGrow: 1 }}>
+              <Text accessibilityLiveRegion="polite" style={look.small}>{t("sentTo")}{conversationTitle}</Text>
+              <Text selectable style={look.body}>{receipt.prompt}</Text>
             </View>
-          )}
-          {!!status && <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <Icon name="CircleCheck" size={15} color={palette.success} />
-            <Text accessibilityLiveRegion="polite"
-              style={{ color: palette.success, fontSize: compact ? small : label }}>{status}</Text>
-          </View>}
-          <Animated.View style={{ transform: [{ rotate: disclosure.rotate }] }}>
-            <Icon name="ChevronDown" size={18} color={palette.secondary} />
-          </Animated.View>
-        </View>
-        {compact && summaryText && <View style={{ marginLeft: 28, marginTop: 2 }}>{summaryText}</View>}
-      </Pressable>
-      {(disclosure.visible || !viewingReceipt) && (
-        <Animated.View style={[{ overflow: "hidden", pointerEvents: expanded ? "auto" : "none" }, disclosure.bodyStyle]}
-          aria-hidden={!expanded} importantForAccessibility={expanded ? "auto" : "no-hide-descendants"}>
-          <View style={{ flexShrink: 0 }} onLayout={(event) => disclosure.setHeight(event.nativeEvent.layout.height)}>
-            {viewingReceipt && receipt && !loaded?.document
-              ? <View style={{
-                  paddingHorizontal: inset, paddingVertical: 12, flexDirection: compact ? "column" : "row",
-                  alignItems: compact ? "flex-start" : "center", gap: 8,
-                }}>
-                  <View style={{ flexShrink: 1, flexGrow: 1 }}>
-                    <Text style={{ color: palette.secondary, fontSize: small, marginBottom: 4 }}>{t("sentTo")}{conversationTitle}</Text>
-                    <Text selectable style={{ color: palette.text, fontSize: base, lineHeight: Math.round(base * 1.55) }}>{receipt.prompt}</Text>
-                  </View>
-                  {error ? <Button label={t("retry")} action={retry} color={palette.success} /> : null}
-                  {loaded && <Button label={loaded.snapshot.current ? t("again") : t("view")} action={() => {
-                    setLoaded(null);
-                    setViewingReceipt(false);
-                  }} color={palette.success} />}
-                </View>
-              : <View style={{ paddingHorizontal: inset, paddingVertical: 12 }}>
-                  {!canDisplay
-                    ? <Text style={{ color: palette.secondary }}>{t("unsupported")}</Text>
-                    : error
-                      ? <View style={{ alignItems: "flex-start", gap: 6 }}>
-                          <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{t(error)}</Text>
-                          <Button label={t("retry")} action={retry} color={palette.success} />
-                        </View>
-                      : loading && showLoading ? <PreviewLoading {...palette} fontSize={label} reduceMotion={disclosure.reduceMotion} /> : null}
-                  {canDisplay && card && loaded && !error && (
-                    <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset, opacity: 0, pointerEvents: "none",
-                        ...Platform.select({ web: { visibility: "hidden" } }),
-                      }}
-                      accessibilityElementsHidden={!frameReady} importantForAccessibility={frameReady ? "auto" : "no-hide-descendants"}>
-                      <LiveFrame key={attempt} expanded={expanded} agentId={agentId} card={card} theme={theme} appearance={appearance}
-                        document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
-                        onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
-                          saveTail.current = saveTail.current.then(work);
-                        }} onSent={onSent} />
-                    </View>
-                  )}
-                </View>}
+            <Button label={loaded?.snapshot.current ? t("again") : t("view")} action={() => {
+              setLoaded(null);
+              setReceipt(null);
+            }} color={palette.active} />
           </View>
-        </Animated.View>
-      )}
-    </View>
+        ) : !canDisplay ? (
+          <Text style={look.small}>{t("unsupported")}</Text>
+        ) : error ? (
+          <View style={{ alignItems: "flex-start", gap: 6 }}>
+            <Text accessibilityLiveRegion="polite" style={look.small}>{t(error)}</Text>
+            <Button label={t("retry")} action={retry} color={palette.active} />
+          </View>
+        ) : (
+          <>
+            {loading && showLoading && <PreviewLoading {...palette} fontSize={look.small.fontSize} />}
+            {card && loaded && (
+              <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset,
+                  opacity: 0, pointerEvents: "none", ...Platform.select({ web: { visibility: "hidden" } }) }}
+                accessibilityElementsHidden={!frameReady} importantForAccessibility={frameReady ? "auto" : "no-hide-descendants"}>
+                <LiveFrame key={attempt} agentId={agentId} card={card} theme={theme} appearance={appearance}
+                  document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
+                  onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
+                    saveTail.current = saveTail.current.then(work);
+                  }} onSent={setReceipt} />
+              </View>
+            )}
+          </>
+        )}
+      </Card>
+    </UITheme.Provider>
   );
 }
 
-function LiveFrame({ expanded, agentId, card, theme, appearance, document, current, conversationTitle, onLoad, onError, queueSave, onSent }: {
-  expanded: boolean; appearance: ReturnType<typeof frameTheme>;
+function LiveFrame({ agentId, card, theme, appearance, document, current, conversationTitle, onLoad, onError, queueSave, onSent }: {
+  appearance: ReturnType<typeof frameTheme>;
   agentId: string; card: Reference; theme: CardProps["theme"]; document: string; current: boolean;
   conversationTitle: string; onLoad: () => void; onError: (error: MessageKey) => void;
   queueSave: (work: () => Promise<void>) => void;
@@ -390,7 +266,7 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
       });
       return;
     }
-    if (!expanded || waiting.current) return reply(id, false);
+    if (waiting.current) return reply(id, false);
     const message = type === "send" ? followUp.safeParse(payload) : null;
     const link = type === "external" ? externalLink.safeParse(payload) : null;
     if (link?.success) {
@@ -404,7 +280,7 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
 
   return (
     <>
-      <HtmlFrame ref={frame} html={document} csp={{ resourceDomains: [], connectDomains: [] }}
+      <HtmlFrame ref={frame} html={document} autoHeight={{ min: 1 }} csp={{ resourceDomains: [], connectDomains: [] }}
         onMessage={onMessage} onLoad={onLoad} onError={({ type }) => onError(type === "navigation"
           ? "navigation"
           : "loadFailed")} />

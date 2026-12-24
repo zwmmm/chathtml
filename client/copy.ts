@@ -1,12 +1,9 @@
 export const en = {
-  preview: "HTML preview",
   loading: "Creating preview…",
   generating: "Generating…",
   empty: "No components to display.",
   sent: "Sent",
   sentTo: "Sent to ",
-  expand: "Expand",
-  collapse: "Collapse",
   retry: "Retry",
   again: "Adjust again",
   view: "View card",
@@ -72,14 +69,11 @@ export const en = {
 };
 
 export const zh: typeof en = {
-  preview: "HTML 预览",
   loading: "正在生成预览…",
   generating: "正在生成…",
   empty: "没有可显示的组件。",
   sent: "已发送",
   sentTo: "已发送到",
-  expand: "展开",
-  collapse: "收起",
   retry: "重试",
   again: "重新调整",
   view: "查看卡片",

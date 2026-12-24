@@ -43,11 +43,13 @@
   background: var(--background);
 }
 :where(button, input[type=button], input[type=submit], input[type=reset]) {
-  background: var(--secondary);
-  color: var(--secondary-foreground);
   cursor: pointer;
 }
-:where(button[aria-pressed=true], input[type=submit]) {
+:where(button[aria-pressed=false], input[type=reset]) {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+:where(button:not([aria-pressed=false], .btn, .nav-link), input[type=button], input[type=submit]) {
   background: var(--primary);
   color: var(--primary-foreground);
 }

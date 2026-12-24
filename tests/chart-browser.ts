@@ -43,6 +43,8 @@ const charts: SingleChart[] = specs.map(spec => ({
 }));
 function theme(dark: boolean) {
   return frameTheme({ colors: { surface0: dark ? "#181818" : "#ffffff",
+    accent: dark ? "#cba6f7" : "#20744a", accentForeground: dark ? "#181818" : "#ffffff",
+    surface1: dark ? "#242424" : "#fafafa", surface2: dark ? "#343434" : "#eeeeee",
     border: dark ? "#444444" : "#dedede", foregroundMuted: dark ? "#cccccc" : "#545454",
     foreground: dark ? "#ffffff" : "#181818" } } as Parameters<typeof frameTheme>[0]);
 }
@@ -66,6 +68,13 @@ async function main() {
         <div data-viz-container></div>
         <script type="application/json" data-viz-chart>${JSON.stringify(chart)}</script>
       </section>`).join("") + `
+      <div id="actions">
+        <button>Save</button><button class="btn btn-primary">Confirm</button>
+        <button class="btn" aria-pressed="true">Selected</button>
+        <label class="form-check form-switch"><input class="form-check-input" type="checkbox" checked>Enabled</label>
+        <input class="form-range" type="range" aria-label="Amount">
+        <button class="btn">Cancel</button>
+      </div>
       <button id="filter">First two months</button><output id="total"></output>
       <script>
         window.available = typeof mountChart;
@@ -106,6 +115,15 @@ async function main() {
       const message = { channel: "chathtml-host", type: "theme", appearance: theme(dark) };
       await page.evaluate(`frames[0].postMessage(${JSON.stringify(message)}, '*')`);
       await frame.waitForSelector(`html[data-theme="${message.appearance.theme}"]`);
+      const accent = dark ? "rgb(203, 166, 247)" : "rgb(32, 116, 74)";
+      const ink = dark ? "rgb(24, 24, 24)" : "rgb(255, 255, 255)";
+      await frame.evaluate('Promise.all(document.querySelector("#actions .form-check-input").getAnimations().map(a => a.finished)).then(() => {})');
+      const colors = await frame.evaluate(`Array.from(document.querySelectorAll("#actions button, #actions input"),
+        el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])`);
+      assert.deepEqual(colors.slice(0, 3), [[accent, ink], [accent, ink], [accent, ink]]);
+      assert.equal(colors[3][0], accent);
+      assert.equal(colors[4][1], accent);
+      assert.equal(colors[5][0], dark ? "rgb(36, 36, 36)" : "rgb(250, 250, 250)");
       await frame.waitForFunction("plots.every(p => p.shadowRoot.querySelector('svg,[role=alert]'))");
       for (const chart of charts) {
         const panel = frame.locator("#" + chart.id);

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CardStore, registration } from "./server/cards";
 import { queueUnavailableBeforeSend } from "./server/delivery";
 import { sessionGuidance } from "./server/session";
-import { loadSkill, readPluginIcon } from "./server/skill";
+import { loadSkill } from "./server/skill";
 import { addVisualizeRuntime } from "./server/visualize-runtime";
 import { visualizeInventory } from "./server/visualize";
 import { cardId, openNative, readCard, saveState, sendFollowUp } from "./shared/cards";
@@ -72,7 +72,6 @@ export default function contribute(server: PluginServerContext) {
       ...snapshot, ...document, current: snapshot.current && !agent.archivedAt,
       stateModelContext: stateReaders.has(agentId),
       conversationTitle: agent.current()?.title?.trim() || agentId,
-      icon: bundled?.skill ? await readPluginIcon(bundled.packageDirectory) : undefined,
     };
   });
   server.handle(openNative, async ({ agentId, messageId }, context) => {

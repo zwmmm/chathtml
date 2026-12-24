@@ -63,7 +63,7 @@ Read this file in full before authoring. Reread truncated ranges in smaller call
 
 ## Runtime styles
 
-ChatHTML inlines `init.css` for every fragment. It supplies box sizing, zero page margins, typography, links, focus rings and native button, field and range styles. Inherit these defaults. Never import or repeat the stylesheet. The host supplies the title and outer padding. Start with the interactive content, omit a repeated heading or page shell, and group related controls with scoped grid or wrapping flex and a gap. Check narrow widths and both themes.
+ChatHTML inlines `init.css` for every fragment. It supplies box sizing, zero page margins, typography, links, focus rings and native button, field and range styles. Inherit these defaults. Never import or repeat the stylesheet. The host supplies outer padding without a title bar. Start with the interactive content, omit a repeated heading or page shell, and group related controls with scoped grid or wrapping flex and a gap. Check narrow widths and both themes.
 
 ### Color
 
@@ -80,7 +80,7 @@ ChatHTML inlines `init.css` for every fragment. It supplies box sizing, zero pag
 - When color encodes a category or series, apply it consistently to the corresponding visual marks—not just the legend—and keep large-area fills subtle.
 - Use series colors only for chart lines, marks, and legend swatches. Keep values, axis text, and direct labels in `--foreground` or `--muted-foreground`.
 - Keep chart grids and inactive structure thin and neutral. Use 1-2px neutral structural paths; never thicken, dash, or double-stroke the whole structure.
-- Use `.btn` for secondary actions, `.btn.btn-primary` for one main action, and `.btn[aria-pressed="true"]` for a selected choice. Use `.form-label` with `.form-range`, `.form-control` or `.form-select`. Pair a slider with its live value. Use `.nav.nav-pills` with `.nav-link` for neutral tabs.
+- Use `.btn.btn-primary` for the main action, `.btn` for secondary actions, and `.btn[aria-pressed="true"]` for a selected choice. Use `.form-label` with `.form-range`, `.form-control` or `.form-select`. Pair a slider with its live value. Use `.nav.nav-pills` with `.nav-link` for neutral tabs.
 
 ### Typography
 

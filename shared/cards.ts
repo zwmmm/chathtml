@@ -40,7 +40,6 @@ export const readCard = defineRpc({
     bindings: dataBindings.optional(),
     receipt: followUp.nullable().optional(),
     conversationTitle: z.string().optional(),
-    icon: z.string().optional(),
   }),
 });
 export const openNative = defineRpc({
