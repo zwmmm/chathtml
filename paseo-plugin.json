@@ -1,9 +1,15 @@
 {
   "id": "chathtml",
   "name": "ChatHTML",
+  "description": "Interact with charts, forms, and calculators in Paseo while the agent is still writing its reply.",
   "icon": "assets/icon.png",
-  "requirements": {
-    "paseo": ">=0.21.3",
-    "app": ">=0.20.0"
-  }
+  "media": ["assets/promo/cover.en.png", "assets/promo/demo.en.mp4"],
+  "translations": {
+    "zh-CN": {
+      "description": "在 Paseo 回复中直接操作图表、表单和计算器，报告还在生成时就能调整参数、查看结果。",
+      "media": ["assets/promo/cover.zh-CN.png", "assets/promo/demo.zh-CN.mp4"]
+    }
+  },
+  "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]],
+  "requirements": { "paseo": ">=0.21.3", "app": ">=0.20.0" }
 }

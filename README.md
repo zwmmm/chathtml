@@ -1,35 +1,34 @@
-# ChatHTML
+# ChatHTML for Paseo
 
-ChatHTML 是一个 Paseo 插件。Agent 可以在回复里逐步生成 React Native 交互组件，后面的图表还在生成时，你就能操作前面的控件。你可以拖动滑块、切换方案、查看计算结果，再把选好的参数带回原会话继续讨论。
+English · [简体中文](README.zh-CN.md)
 
-## 试一个例子
+**Interact with a reply as it streams.** Switch a report from four weeks to twelve while the agent is still writing. The totals update immediately, and the chart uses your selection when it appears.
 
-安装后，在新的 Paseo 会话里发送下面的请求。
+[![Paseo product review with a 12-week trend and controls for downloads and releases](assets/promo/cover.en.png)](assets/promo/demo.en.mp4)
 
-> 用 ChatHTML 做一张套餐对比卡片。A 每人每月 12 元，B 每月固定 100 元加每人 7 元。用滑块调整团队人数，从 5 人到 50 人，实时显示两种月费和差额。记住我的选择，加一个“继续算年费”按钮。
+[Watch the English demo (13.5 s)](assets/promo/demo.en.mp4) · [观看中文演示（12.7 秒）](assets/promo/demo.zh-CN.mp4)
 
-拖到 **20 人**时，两种套餐都是每月 240 元。拖到 **30 人**时，B 每月便宜 50 元。点击“继续算年费”，Paseo 会先展示准备发送的消息，确认后 Agent 才会收到你的选择并继续计算。
+## Install
 
-同样的交互也适合比较项目排期、调整模拟参数，或在对话里预览一个表单原型。
-
-## 从源码安装
-
-需要 Paseo 服务端 0.21.3 或更高版本、客户端 0.20.0 或更高版本，以及 Git、Node.js 和 npm。使用有权访问此私有仓库的账号，在运行 Paseo 服务端的机器上执行以下命令。
+Run this on the machine hosting the Paseo daemon. You need Paseo daemon 0.21.3 or later, app 0.20.0 or later, Git, Node.js and npm.
 
 ```sh
-git clone https://github.com/zwmmm/chathtml.git
-cd chathtml
-npm ci --omit=dev
-paseo plugin install "$PWD"
-paseo plugin ls
+paseo plugin add git:zwmmm/chathtml
+paseo plugin ls chathtml
 ```
 
-看到 `chathtml` 的状态为 `running` 后，新建会话即可试用。Paseo 从这个目录加载插件，请保留该目录。
+Once the status is `running`, start a new conversation with an agent that supports tools.
 
-## 卡片如何工作
+## Try it
 
-- **原生交互**　Agent 按需调用 `chathtml_read_skill()` 加载 [ChatHTML Skill](skills/chathtml/SKILL.md)，在 Markdown 的 `chathtml` 代码块里直接写 JSX。手机和桌面共用一套渲染器。同一条回复内的组件共享输入值。输入框、按钮和选择器都可直接交互。插件支持中英文，界面语言、主题和字号跟随 Paseo，Web 端还会同步自定义界面字体。
-- **状态和发送**　原生控件的修改按会话和回复保存为私有状态。点击发送按钮后，先核对内容，再确认发送。重置会清除本条回复的输入。
-- **复杂内容**　需要自定义 Canvas、3D 场景、浏览器原型或明确要求 HTML 时，使用 `chathtml_register` 注册完整片段。已注册的卡片仍按版本读取。
+> Use ChatHTML to compare two plans. A costs $12 per person per month. B costs $100 per month plus $7 per person. Start with a slider for 5 to 50 people, then show monthly totals, the difference and a bar chart. Add a button to ask for the annual cost at the selected team size.
 
-查看[原生组件格式与 HTML 接口](OVERVIEW.md)。复杂 HTML 可参考 [Visualize 指南](skills/visualize/SKILL.md)。
+At **20 people**, both plans cost **$240** per month. At **30**, B saves **$50** per month. Adjusting the slider updates the comparison locally. You can review the follow-up message before sending it.
+
+## How it works
+
+- The agent loads the [ChatHTML skill](skills/chathtml/SKILL.md) on demand and writes JSX in a `chathtml` Markdown block. The plugin renders supported components with React Native as they arrive.
+- Inputs can drive several charts or calculations in one reply. The controls use Paseo’s theme and text sizes. Built-in labels support English and Simplified Chinese.
+- For custom drawings, 3D scenes or explicit HTML requests, the agent can register a self-contained HTML preview using [Visualize](skills/visualize/SKILL.md).
+
+Card state is stored on the daemon host. Do not enter secrets. See [data and permissions](OVERVIEW.md) and [component examples](docs/authoring.zh-CN.md) (Chinese).
