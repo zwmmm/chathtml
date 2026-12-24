@@ -201,7 +201,7 @@ function cartesian({spec: s, rows, width, height, el, tip, color, format, exact,
       const x = right ? width-4 : 11, y = (top+bottom)/2;
       textAt(x,y,axisY,"middle",h,{transform:"rotate(-90 "+x+" "+y+")"});
     }
-    if (percent) textAt(width/2,height-3,"Shares reflect visible categories","middle",width);
+    if (percent) textAt(width/2,height-3,chartText("Shares reflect visible categories","占比按可见类别计算"),"middle",width);
     let last = -Infinity;
     for (const g of groups) {
       const p = X(g.coord);
@@ -246,7 +246,7 @@ function cartesian({spec: s, rows, width, height, el, tip, color, format, exact,
       tracks.get(key).push(pt);
       const identity = scatter && name(row.name) ? row.name + " · " : "";
       g.tip.push(identity + key + ": " + (v === null ? "—" : exact(v) + (percent ? " (" + pt.label + ")" : "")));
-      if (u && v !== null) g.tip.push((u.label || "Interval")+": "+exact(lo)+" – "+exact(hi));
+      if (u && v !== null) g.tip.push((u.label || chartText("Interval","区间"))+": "+exact(lo)+" – "+exact(hi));
       if (labels.has(row)) g.tip.push(...labels.get(row));
     }
   }
@@ -310,7 +310,7 @@ function cartesian({spec: s, rows, width, height, el, tip, color, format, exact,
       if (s.fit && !fit(track,colors.get(key))) missing.push(key);
     } else if (!bar) trend(track,colors.get(key));
   }
-  if (missing.length) textAt(width/2,height-3,"Fit unavailable: " + missing.join(", "),"middle",width);
+  if (missing.length) textAt(width/2,height-3,chartText("Fit unavailable: ","无法拟合 · ") + missing.join(", "),"middle",width);
   for (const g of groups) {
     const size = step * 0.78 / (stacked ? 1 : visible.length);
     g.points.forEach((pt,i) => {

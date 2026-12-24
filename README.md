@@ -1,6 +1,6 @@
 # ChatHTML
 
-ChatHTML 是一个 Paseo 插件，让 Agent 在聊天回复里直接展示可交互的 HTML 卡片。你可以拖动滑块、切换方案、查看计算结果，再把选好的参数带回原会话继续讨论。
+ChatHTML 是一个 Paseo 插件。Agent 可以在回复里逐步生成 React Native 交互组件，后面的图表还在生成时，你就能操作前面的控件。你可以拖动滑块、切换方案、查看计算结果，再把选好的参数带回原会话继续讨论。
 
 ## 试一个例子
 
@@ -28,8 +28,8 @@ paseo plugin ls
 
 ## 卡片如何工作
 
-- **显示**　Agent 注册 HTML 片段后，Paseo 在对话中显示卡片。卡片使用宿主主题和字号，在 Web 端还能跟随自定义界面字体。
-- **保存**　卡片可以在本地记住选择。原会话的 Agent 可查询卡片保存的 `modelContent`，仅用于恢复界面的 `privateContent` 不会随查询返回。
-- **确认**　保存选择不会触发新一轮对话。向原会话发送后续请求或打开外部链接时，Paseo 会先请你确认。
+- **原生交互**　Agent 按需调用 `chathtml_read_skill()` 加载 [ChatHTML Skill](skills/chathtml/SKILL.md)，在 Markdown 的 `chathtml` 代码块里直接写 JSX。手机和桌面共用一套渲染器。同一条回复内的组件共享输入值。输入框、按钮和选择器都可直接交互。插件支持中英文，界面语言、主题和字号跟随 Paseo，Web 端还会同步自定义界面字体。
+- **状态和发送**　原生控件的修改按会话和回复保存为私有状态。点击发送按钮后，先核对内容，再确认发送。重置会清除本条回复的输入。
+- **复杂内容**　需要自定义 Canvas、3D 场景、浏览器原型或明确要求 HTML 时，使用 `chathtml_register` 注册完整片段。已注册的卡片仍按版本读取。
 
-开发卡片时可查阅 [插件接口与状态说明](OVERVIEW.md) 和 [Visualize 编写指南](skills/visualize/SKILL.md)。
+查看[原生组件格式与 HTML 接口](OVERVIEW.md)。复杂 HTML 可参考 [Visualize 指南](skills/visualize/SKILL.md)。

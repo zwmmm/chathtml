@@ -91,7 +91,7 @@ function special(ctx) {
         label(cx,cy-(s.centerLabel ? 8 : 0),s.centerValue,ratio*r*1.7,"middle",ink).style.fontWeight = "600";
         if (s.centerLabel) label(cx,cy+9,s.centerLabel,ratio*r*1.7);
       }
-      if (s.showLegend !== false) label(cx,h-9,"Shares reflect visible categories",w);
+      if (s.showLegend !== false) label(cx,h-9,chartText("Shares reflect visible categories","占比按可见类别计算"),w);
       return;
     }
     if (s.type === "funnel") {
@@ -135,11 +135,11 @@ function special(ctx) {
     if (items.length > count) {
       const more = document.createElement("button");
       more.type = "button";
-      more.textContent = "Show more";
+      more.textContent = chartText("Show more","展开更多");
       more.onclick = () => {
-        const expand = more.textContent === "Show more";
+        const expand = more.textContent === chartText("Show more","展开更多");
         draw(expand ? items.length : count);
-        more.textContent = expand ? "Show less" : "Show more";
+        more.textContent = expand ? chartText("Show less","收起") : chartText("Show more","展开更多");
       };
       svg.after(more);
     }
@@ -283,7 +283,7 @@ function special(ctx) {
   if (s.type === "waterfall") {
     check(finite(s.beginning));
     let sum = s.beginning;
-    const bars = [{name:"Start",a:0,b:sum,fill:blue}];
+    const bars = [{name:chartText("Start","起点"),a:0,b:sum,fill:blue}];
     for (const row of rows) {
       const n = row[s.y];
       check(finite(n));
@@ -291,7 +291,7 @@ function special(ctx) {
       sum += n;
     }
     if (s.ending !== undefined) check(finite(s.ending) && Math.abs(sum-s.ending)<=1e-10*Math.max(1,Math.abs(sum)),"ending does not reconcile");
-    bars.push({name:"End",a:0,b:sum,fill:blue});
+    bars.push({name:chartText("End","终点"),a:0,b:sum,fill:blue});
     const y = axis([0,...bars.map(b=>b.b)],format), step = width/bars.length;
     bars.forEach(({name,a,b,fill},i) => {
       const x = tick(i,bars.length,name), value = format(i && i<bars.length-1 ? rows[i-1][s.y] : b);
@@ -351,7 +351,7 @@ function special(ctx) {
     bins.forEach(({a,b,name,n,v},i) => {
       const size = proportional ? width*(b-a)/span : width/bins.length;
       const x = left+(proportional?width*(a-start)/span:size*i);
-      tip(rect(x,y(v),size*.98,Math.max(1,bottom-y(v)),blue),name+"\nCount: "+num(n)+(stat==="count"?"":"\n"+stat+": "+num(v)));
+      tip(rect(x,y(v),size*.98,Math.max(1,bottom-y(v)),blue),name+"\n"+chartText("Count: ","数量 · ")+num(n)+(stat==="count"?"":"\n"+chartText(stat,stat==="density"?"密度":"占比")+": "+num(v)));
       if (s.showValues && size>15) label(x+size/2,y(v)-8,num(v),size);
       if (x>=edge) {
         label(x,bottom+14,s.input==="raw"?num(a):name,Math.min(75,w-x),"start");
@@ -396,7 +396,7 @@ function special(ctx) {
     rect(x-half,y(u),2*half,Math.max(1,y(l)-y(u)),blue).style.opacity=".5";
     line(x-half,y(m),x+half,y(m),ink);
     tip(rect(x-half,y(high)-4,2*half,y(low)-y(high)+8,"transparent"),name+"\n"+
-      ["Low","Q1","Median","Q3","High"].map((k,j)=>k+": "+num([low,l,m,u,high][j])).join("\n"));
+      [chartText("Low","下须"),"Q1",chartText("Median","中位数"),"Q3",chartText("High","上须")].map((k,j)=>k+": "+num([low,l,m,u,high][j])).join("\n"));
     for (const v of values) if (v<low || v>high) tip(el("circle",{cx:x,cy:y(v),r:3,fill:blue}),name+" · "+num(v));
   });
 }

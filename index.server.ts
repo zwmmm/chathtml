@@ -8,7 +8,7 @@ import { sessionGuidance } from "./server/session";
 import { loadSkill, readPluginIcon } from "./server/skill";
 import { addVisualizeRuntime } from "./server/visualize-runtime";
 import { visualizeInventory } from "./server/visualize";
-import { cardId, readCard, saveState, sendFollowUp } from "./shared/cards";
+import { cardId, openNative, readCard, saveState, sendFollowUp } from "./shared/cards";
 
 
 export default function contribute(server: PluginServerContext) {
@@ -50,8 +50,12 @@ export default function contribute(server: PluginServerContext) {
     return agent;
   }
 
-  async function packagedSkill({ paseo }: PluginHandlerContext) {
-    const packageDirectory = (await paseo.config.get()).config.plugins?.chathtml?.path;
+  async function pluginDirectory({ paseo }: PluginHandlerContext) {
+    return (await paseo.config.get()).config.plugins?.chathtml?.path ?? null;
+  }
+
+  async function packagedSkill(context: PluginHandlerContext) {
+    const packageDirectory = await pluginDirectory(context);
     if (!packageDirectory) return null;
     const skill = await loadSkill(packageDirectory, visualizeInventory);
     return { skill, packageDirectory };
@@ -70,6 +74,12 @@ export default function contribute(server: PluginServerContext) {
       conversationTitle: agent.current()?.title?.trim() || agentId,
       icon: bundled?.skill ? await readPluginIcon(bundled.packageDirectory) : undefined,
     };
+  });
+  server.handle(openNative, async ({ agentId, messageId }, context) => {
+    const agent = await conversation(agentId, context);
+    const card = await store.native(agentId, messageId);
+    const { state, receipt, current } = await store.read(agentId, card);
+    return { card, state, receipt, current: current && !agent.archivedAt, conversationTitle: agent.current()?.title?.trim() || agentId };
   });
   server.handle(saveState, async ({ agentId, card, state }, context) => {
     const agent = await conversation(agentId, context);
@@ -138,17 +148,17 @@ export default function contribute(server: PluginServerContext) {
       stateReaders.add(request.agentId);
     }
     const canRegister = allowed(register.name);
-    if (canRegister) observe(paseo);
-    let skill = null;
+    observe(paseo);
+    let directory = null;
     if (allowed("chathtml_read_skill") ||
         (capabilities.appendSystemPrompt && request.labels["chathtml/local-skill-readable"] === "true")) {
       try {
-        skill = (await packagedSkill({ paseo }))?.skill ?? null;
+        directory = await pluginDirectory({ paseo });
       } catch {
-        console.warn("ChatHTML could not validate its packaged Visualize bundle.");
+        console.warn("ChatHTML could not locate its packaged skills.");
       }
     }
-    const session = sessionGuidance(request, canRegister ? register : undefined, skill);
+    const session = await sessionGuidance(request, canRegister ? register : undefined, directory);
     tools.push(...session.tools);
     if (tools.length === request.tools.length && !session.guidance) return;
     return {

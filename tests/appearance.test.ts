@@ -20,7 +20,7 @@ test("a running frame receives its initial appearance and applies font-only and 
     ChatHTML: undefined as unknown as { widgetState: { modelContent: { seats: number } } },
   });
   const root = {
-    dataset: { theme: "" },
+    lang: "", dataset: { theme: "" },
     style: {
       colorScheme: "",
       setProperty(key: string, value: string) { properties.set(key, value); },
@@ -39,6 +39,9 @@ test("a running frame receives its initial appearance and applies font-only and 
     window.dispatchEvent(event);
   };
 
+  assert.equal(root.lang, "en");
+  update(frameTheme(theme, '"Georgia", serif', "zh-CN"));
+  assert.equal(root.lang, "zh-CN");
   assert.equal(root.dataset.theme, "dark");
   assert.equal(properties.get("--background"), "#181028");
   assert.equal(properties.get("--secondary"), "#291e38");

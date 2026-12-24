@@ -117,6 +117,22 @@ export class CardStore {
     }).sort((left, right) => right - left);
   }
 
+  native(agentId: string, messageId: string): Promise<Reference> {
+    const id = "native-" + hash(messageId);
+    return this.serial(agentId, async () => {
+      const directory = this.cardDirectory(agentId, id);
+      const snapshot = await readJson(join(directory, "1.snapshot.json"));
+      if (snapshot) {
+        const { key } = z.object({ native: z.literal(true), key: z.string() }).parse(snapshot);
+        return reference.parse({ id, version: 1, key });
+      }
+      const key = randomBytes(32).toString("hex");
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      await writeJson(join(directory, "1.snapshot.json"), { native: true, key, html: "", initialState: null });
+      return { id, version: 1, key };
+    });
+  }
+
   async register(agentId: string, input: z.input<typeof registration>): Promise<Reference> {
     const { path, html, id, title, mode, inheritState } = registration.parse(input);
     return this.serial(agentId, async () => {
@@ -125,6 +141,7 @@ export class CardStore {
         throw new Error("Expected a non-empty HTML fragment smaller than 1 MB.");
       }
       const resolvedId = id ?? (path ? hash(posix.normalize(path.replaceAll("\\", "/"))).slice(0, 24) : randomUUID());
+      if (/^native-[a-f0-9]{64}$/.test(resolvedId)) throw new Error("Reserved native card ID.");
       const directory = this.cardDirectory(agentId, resolvedId);
       const [latest = 0] = await this.versions(directory);
       const version = latest + 1;

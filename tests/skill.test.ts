@@ -7,6 +7,7 @@ import { test, type TestContext } from "node:test";
 import { defineAgentTool, type AgentToolContext, type PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { loadSkill } from "../server/skill";
+import { visualizeInventory } from "../server/visualize";
 import { sessionGuidance } from "../server/session";
 
 const documents = {
@@ -14,7 +15,7 @@ const documents = {
   "charts/test.md": "Fixture chapter\n",
   "assets/test.txt": "Fixture resource\n",
 };
-const inventory = { version: "test", files: Object.keys(documents) };
+const inventory = { name: "visualize" as const, version: "test", files: Object.keys(documents) };
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "chathtml-skill-"));
@@ -57,12 +58,12 @@ test("missing, extra and linked resources cannot masquerade as a complete Skill"
   await rename(chapter, isolated);
   await assert.rejects(loadSkill(root, inventory), /resource is missing/);
   await symlink(isolated, chapter);
-  await assert.rejects(loadSkill(root, inventory), /Unexpected Visualize resource/);
+  await assert.rejects(loadSkill(root, inventory), /Unexpected Skill resource/);
   await rm(chapter);
   await rename(isolated, chapter);
   const extra = join(directory, "extra.md");
   await writeFile(extra, "Unlisted");
-  await assert.rejects(loadSkill(root, inventory), /Unexpected Visualize resource/);
+  await assert.rejects(loadSkill(root, inventory), /Unexpected Skill resource/);
   await rm(extra);
   await rename(directory, join(root, "relocated"));
   assert.equal(await loadSkill(root, inventory), null);
@@ -81,43 +82,62 @@ const register = defineAgentTool({
   execute: () => ({ text: "registered" }),
 });
 
-test("the open hook chooses guide delivery from effective capabilities and package presence", async (t) => {
-  const { root } = await fixture(t);
-  const skill = await loadSkill(root, inventory);
-  assert.ok(skill);
+const context = { signal: new AbortController().signal } as AgentToolContext;
 
-  const remote = sessionGuidance(request, register, skill);
-  assert.match(remote.guidance ?? "", /dragging a seat count/);
-  assert.match(remote.guidance ?? "", /Leave existing Artideck work, formal deliverables, share links and reviews to Artideck/);
-  assert.match(remote.guidance ?? "", /chathtml_read_skill/);
-  assert.ok(!remote.guidance?.includes(skill.entry));
-  const tool = remote.tools.find((entry) => entry.name === "chathtml_read_skill");
+test("session instructions point to the on-demand ChatHTML skill and its example renders", async () => {
+  const { transformReply } = await import("../client/references");
+  const { nativeReply } = await import("../client/native/model");
+  const { parseBlock, renderBlock } = await import("../client/native/jsx");
+  const session = await sessionGuidance(request, register, process.cwd());
+  assert.match(session.guidance ?? "", /chathtml_read_skill/);
+  assert.ok(session.guidance && session.guidance.length < 200);
+  const tool = session.tools.find((entry) => entry.name === "chathtml_read_skill");
   assert.ok(tool);
-  const context = { signal: new AbortController().signal } as AgentToolContext;
-  assert.equal((await tool.execute({}, context)).text, documents["SKILL.md"]);
-  assert.equal((await tool.execute({ path: "charts/test.md" }, context)).text, documents["charts/test.md"]);
-  await assert.rejects(Promise.resolve(tool.execute({ path: "/secret.md" }, context)), /relative Markdown path/);
+  const guide = (await tool.execute({}, context)).text;
+  assert.ok(guide);
+  const item = transformReply(guide, "complete")?.items[0];
+  const region = nativeReply.parse(item?.data).parts.find((p) => p.kind === "jsx");
+  assert.ok(region?.kind === "jsx");
+  const program = parseBlock(region.data.source, false);
+  const result = renderBlock(program, 0, {});
+  assert.ok(result?.type === "layout");
+  const field = result.children[0];
+  assert.ok(field.type === "slider");
+  const adjusted = renderBlock(program, 0, { [field.id]: 6 });
+  assert.ok(adjusted?.type === "layout");
+  const price = adjusted.children[1];
+  assert.ok(price.type === "metric" && price.value === 72);
+});
 
+test("the read tool loads Visualize separately and restricts chapter paths", async () => {
+  const session = await sessionGuidance(request, register, process.cwd());
+  const tool = session.tools.find((entry) => entry.name === "chathtml_read_skill");
+  assert.ok(tool);
+  const html = await loadSkill(process.cwd(), visualizeInventory);
+  assert.ok(html);
+  assert.equal((await tool.execute({ skill: "visualize" }, context)).text, await html.read());
+  assert.equal((await tool.execute({ path: "charts/line.md" }, context)).text, await html.read("charts/line.md"));
+  for (const path of ["../chathtml/SKILL.md", "/secret.md", "assets/visualize.js"]) {
+    await assert.rejects(Promise.resolve(tool.execute({ path }, context)), /relative Markdown path/);
+  }
+});
+
+test("skill discovery respects host capabilities and the local path opt-in", async () => {
   const local = { ...request, labels: { "chathtml/local-skill-readable": "true" } };
-  assert.ok(sessionGuidance(local, register, skill).guidance?.includes(skill.entry));
   const toolsOnly = { ...local, capabilities: { ...local.capabilities, appendSystemPrompt: false } };
-  const tools = sessionGuidance(toolsOnly, register, skill);
+  const tools = await sessionGuidance(toolsOnly, register, process.cwd());
   assert.equal(tools.guidance, undefined);
-  assert.ok(tools.tools.find((entry) => entry.name === "chathtml_read_skill")?.description.includes("dragging a seat count"));
+  assert.ok(tools.tools.some((entry) => entry.name === "chathtml_read_skill"));
   const promptOnly = { ...local, capabilities: { ...local.capabilities, tools: false } };
-  const prompt = sessionGuidance(promptOnly, undefined, skill);
-  assert.ok(prompt.guidance?.includes(skill.entry));
-  assert.match(prompt.guidance ?? "", /Registration is unavailable/);
+  const prompt = await sessionGuidance(promptOnly, undefined, process.cwd());
+  assert.ok(prompt.guidance?.includes(join(process.cwd(), "skills/chathtml/SKILL.md")));
   assert.deepEqual(prompt.tools, []);
-  assert.equal(sessionGuidance({ ...promptOnly, labels: {} }, undefined, skill).guidance, undefined);
-  const disabled = { ...local, capabilities: { ...local.capabilities, disabledTools: ["chathtml_read_skill"] } };
-  assert.deepEqual(sessionGuidance(disabled, register, skill).tools.map(({ name }) => name), ["chathtml_register"]);
-  assert.ok(!sessionGuidance(disabled, register, skill).guidance?.includes("chathtml_read_skill"));
-  const neither = { ...promptOnly, capabilities: { ...promptOnly.capabilities, appendSystemPrompt: false } };
-  assert.deepEqual(sessionGuidance(neither, undefined, skill), { tools: [], guidance: undefined });
-
-  const missing = sessionGuidance(local, register, null);
+  assert.equal((await sessionGuidance({ ...promptOnly, labels: {} }, undefined, process.cwd())).guidance, undefined);
+  const disabled = { ...request, capabilities: { ...request.capabilities, disabledTools: ["chathtml_read_skill"] } };
+  const restricted = await sessionGuidance(disabled, register, process.cwd());
+  assert.deepEqual(restricted.tools.map(({ name }) => name), ["chathtml_register"]);
+  assert.equal(restricted.guidance, undefined);
+  const missing = await sessionGuidance(local, register, null);
   assert.deepEqual(missing.tools.map(({ name }) => name), ["chathtml_register"]);
-  assert.ok(!missing.guidance?.includes(skill.entry));
-  assert.ok(!missing.guidance?.includes("chathtml_read_skill"));
+  assert.equal(missing.guidance, undefined);
 });

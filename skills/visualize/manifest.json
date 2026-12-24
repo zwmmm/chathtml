@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 34718,
-      "sha256": "fd5dad99dd9659a4afae816f0b1fd0c12d105cdd1cb988718d4725cbb8814a28"
+      "bytes": 34729,
+      "sha256": "db372f04f9bc9d0a58863b301b700da24602847197c42f58d8a8b9d57e0e23bb"
     },
     {
       "path": "agents/openai.yaml",

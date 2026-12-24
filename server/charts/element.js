@@ -89,6 +89,10 @@ function append(parent, name, text) {
   return node;
 }
 
+function chartText(english, chinese) {
+  return /^zh(-|$)/i.test(document.documentElement.lang) ? chinese : english;
+}
+
 function draw(panel, config, hidden) {
   const { spec, title, description, summary, height = 280 } = config;
   const rows = normalize(config);
@@ -98,7 +102,7 @@ function draw(panel, config, hidden) {
     if (description) append(panel, "small", description);
   }
   if (!rows.length) {
-    append(panel, "small", "No data");
+    append(panel, "small", chartText("No data","暂无数据"));
     return;
   }
   const width = panel.clientWidth || 300;
@@ -175,7 +179,7 @@ function draw(panel, config, hidden) {
       popup.scrollTop += event.key === "ArrowDown" ? 40 : -40;
     }
   };
-  const formatter = new Intl.NumberFormat(undefined, {
+  const formatter = new Intl.NumberFormat(document.documentElement.lang || undefined, {
     minimumFractionDigits: 0,
     ...(spec.valueDecimals === undefined && !spec.valueFormat && spec.type !== "pie"
       ? { maximumSignificantDigits: 15 }
@@ -183,7 +187,7 @@ function draw(panel, config, hidden) {
     ...(spec.currency ? {style:"currency", currency:spec.currency} : {}),
     ...spec.valueFormat
   });
-  const precise = spec.valueFormat ? formatter : new Intl.NumberFormat(undefined, { maximumSignificantDigits: 17 });
+  const precise = spec.valueFormat ? formatter : new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 17 });
   const render = cartesianTypes.has(spec.type) ? cartesian : special;
   render({ svg, el, width, height:height ?? 280, spec, rows, hidden, legend, tip,
     color: (key, i = 0) => Object.hasOwn(spec.colors ?? {}, key) ? spec.colors[key] : `var(--chart-${i % 8 + 1})`,
@@ -200,6 +204,10 @@ class LocalChart extends HTMLElement {
     if (this.clientWidth !== this.#width) this.#render();
   });
   #width;
+  #language;
+  #syncLanguage = () => {
+    if (this.#language !== document.documentElement.lang) this.#render();
+  };
   constructor() {
     super();
     this.attachShadow({ mode:"open" });
@@ -208,9 +216,13 @@ class LocalChart extends HTMLElement {
   }
   connectedCallback() {
     this.#observer.observe(this);
+    window.addEventListener("chathtml:set_globals", this.#syncLanguage);
     this.#render();
   }
-  disconnectedCallback() { this.#observer.disconnect(); }
+  disconnectedCallback() {
+    this.#observer.disconnect();
+    window.removeEventListener("chathtml:set_globals", this.#syncLanguage);
+  }
   get config() { return this.#config; }
   set config(value) {
     this.#config = value;
@@ -218,6 +230,7 @@ class LocalChart extends HTMLElement {
     queueMicrotask(() => { if (this.isConnected && this.#config === value) this.#render(); });
   }
   #render() {
+    this.#language = document.documentElement.lang;
     this.#width = this.clientWidth;
     const root = this.shadowRoot.querySelector("main");
     root.replaceChildren();
@@ -236,7 +249,7 @@ class LocalChart extends HTMLElement {
       }
     } catch (error) {
       root.replaceChildren();
-      const message = "Chart error: " + error.message;
+      const message = chartText("Chart error: ", "图表错误 · ") + error.message;
       append(root, "small", message).setAttribute("role", "alert");
       window.dispatchEvent(new ErrorEvent("error", { message, error }));
     }

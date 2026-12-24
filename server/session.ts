@@ -1,49 +1,42 @@
 import { defineAgentTool, type AgentToolDefinition, type PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import type { SkillBundle } from "./skill";
-
-const intent = "Default to text, Markdown tables or static Mermaid. Use one ChatHTML card when in-chat interaction clearly improves understanding (such as dragging a seat count to compare costs), or when the user explicitly requests an in-chat HTML preview. Ordinary answers, tables and static relationship diagrams need neither the full guide nor a card. Follow explicit tool choices and project rules. Leave existing Artideck work, formal deliverables, share links and reviews to Artideck. If its workflow includes temporary controls, defer to it. If independent delivery is unclear and changes the outcome, ask. Show each result once.";
+import { chathtmlInventory, loadSkill } from "./skill";
+import { visualizeInventory } from "./visualize";
 
 const readName = "chathtml_read_skill";
 
-export function sessionGuidance(
+export async function sessionGuidance(
   request: PluginSessionOpenRequest,
   register: AgentToolDefinition | undefined,
-  skill: SkillBundle | null,
+  packageDirectory: string | null,
 ) {
-  const capabilities = request.capabilities;
-  const append = capabilities.appendSystemPrompt;
-  const local = skill && request.labels["chathtml/local-skill-readable"] === "true";
-  const canRead = skill && capabilities.tools && !capabilities.disabledTools.includes(readName);
-  const guide = local && append
-    ? " Read " + JSON.stringify(skill.entry) + " only when needed."
-    : "";
-  const toolHint = canRead ? " Call chathtml_read_skill if the guide path is unavailable." : "";
+  const { appendSystemPrompt, tools: canUseTools, disabledTools } = request.capabilities;
   const tools: AgentToolDefinition[] = [];
+  let guidance: string | undefined;
 
-  if (canRead) {
+  if (packageDirectory && canUseTools && !disabledTools.includes(readName)) {
     tools.push(defineAgentTool({
       name: readName,
-      description: intent + " Read the package guide before authoring when this version is not already in context. Omit path for the main guide, or select a relative Markdown guide linked from it.",
-      input: z.strictObject({ path: z.string().max(240).optional() }),
-      async execute({ path }, { signal }) {
-        return { text: await skill.read(path, signal) };
+      description: "Load ChatHTML for in-chat interaction (no arguments), or Visualize for complex or requested HTML (skill: visualize). A relative path selects a Visualize chapter.",
+      input: z.strictObject({
+        skill: z.enum(["chathtml", "visualize"]).optional(),
+        path: z.string().max(240).optional(),
+      }),
+      async execute({ skill, path }, { signal }) {
+        const name = skill ?? (path === undefined ? "chathtml" : "visualize");
+        const bundle = await loadSkill(packageDirectory, name === "chathtml" ? chathtmlInventory : visualizeInventory);
+        if (!bundle) return { text: "ChatHTML guide unavailable.", isError: true };
+        return { text: await bundle.read(path, signal) };
       },
     }));
+    if (appendSystemPrompt) {
+      guidance = "For in-chat interactive previews or controls, load the ChatHTML skill with chathtml_read_skill() unless already in context.";
+    }
+  } else if (packageDirectory && appendSystemPrompt && request.labels["chathtml/local-skill-readable"] === "true") {
+    const skill = await loadSkill(packageDirectory, chathtmlInventory).catch(() => null);
+    if (skill) guidance = "For in-chat interactive previews or controls, read the ChatHTML skill at " + JSON.stringify(skill.entry) + ".";
   }
 
-  const registerHint = register
-    ? " Register the complete fragment with chathtml_register, then emit its exact reference in the final reply."
-    : " Registration is unavailable. Answer normally and omit ChatHTML references.";
-  if (register) {
-    const readBeforeAuthoring = canRead
-      ? " Before authoring, use chathtml_read_skill if the verified guide is not already in context."
-      : guide;
-    tools.push({ ...register, description: intent + readBeforeAuthoring + " " + register.description });
-  }
-
-  const guidance = append && (guide || canRead || register)
-    ? intent + guide + (guide ? toolHint : canRead ? " Use chathtml_read_skill only when needed for authoring." : "") + registerHint
-    : undefined;
+  if (register) tools.push(register);
   return { tools, guidance };
 }

@@ -1,3 +1,4 @@
+import { en, zh } from "./copy";
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { DataBindings, State } from "../shared/cards";
 
@@ -7,7 +8,8 @@ function localFontStack(value: string) {
   return stack;
 }
 
-export function frameTheme({ colors, fontSize }: PluginTheme, uiFont = "") {
+export function frameTheme({ colors, fontSize }: PluginTheme, uiFont = "", locale = "en") {
+  const { saveTimeout, readOnly, needsObject, tooLarge } = /^zh(-|$)/i.test(locale) ? zh : en;
   function channel(hex: string) {
     const value = parseInt(hex, 16) / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -18,6 +20,7 @@ export function frameTheme({ colors, fontSize }: PluginTheme, uiFont = "") {
     ? channel(surface[1]) * 0.2126 + channel(surface[2]) * 0.7152 + channel(surface[3]) * 0.0722 < 0.18
     : false;
   return {
+    locale, messages: { saveTimeout, readOnly, needsObject, tooLarge },
     theme: dark ? "dark" : "light",
     visualizationTheme: dark ? "dark" : "light",
     visualizationStyleVariables: {
@@ -86,6 +89,7 @@ window.addEventListener("pagehide", () => {
 }, { once: true });
 
 function syncGlobals() {
+  document.documentElement.lang = appearance.locale;
   document.documentElement.dataset.theme = appearance.theme;
   document.documentElement.style.colorScheme = appearance.theme;
   for (const [key, value] of Object.entries(appearance.visualizationStyleVariables)) {
@@ -101,7 +105,7 @@ function request(type, payload) {
   return new Promise((resolve, reject) => {
     const timeout = type === "save" ? setTimeout(() => {
       pending.delete(id);
-      reject(new Error("未保存，宿主确认超时。"));
+      reject(new Error(appearance.messages.saveTimeout));
     }, 30000) : undefined;
     pending.set(id, { resolve, reject, timeout });
     window.parent.postMessage({ channel: "chathtml", type, id, payload }, "*");
@@ -144,6 +148,7 @@ for (const name of ["click", "auxclick", "submit"]) {
 let sending = false;
 const api = {
   get widgetState() { return widgetState; },
+  get locale() { return appearance.locale; },
   get theme() { return appearance.theme; },
   get visualizationTheme() { return appearance.visualizationTheme; },
   get visualizationStyleVariables() { return appearance.visualizationStyleVariables; },
@@ -152,14 +157,14 @@ const api = {
   ...visualization && { visualization },
   async setWidgetState(next) {
     try {
-      if (!initial.current) throw new Error("历史版本仅供查看。");
+      if (!initial.current) throw new Error(appearance.messages.readOnly);
       const value = typeof next === "function" ? next(widgetState) : next;
-      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("请选择 JSON 对象。");
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(appearance.messages.needsObject);
       const snapshot = JSON.stringify({
         modelContent: value.modelContent ?? null,
         privateContent: value.privateContent ?? null
       });
-      if (new TextEncoder().encode(snapshot).length > 16384) throw new Error("未保存，状态超过 16 KiB。");
+      if (new TextEncoder().encode(snapshot).length > 16384) throw new Error(appearance.messages.tooLarge);
       widgetState = JSON.parse(snapshot);
       await request("save", widgetState);
       report("");

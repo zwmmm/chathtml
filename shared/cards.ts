@@ -43,6 +43,14 @@ export const readCard = defineRpc({
     icon: z.string().optional(),
   }),
 });
+export const openNative = defineRpc({
+  name: "chathtml.native",
+  input: z.strictObject({ agentId: address.shape.agentId, messageId: z.string().min(1).max(1024) }),
+  output: z.object({
+    card: reference, current: z.boolean(), state: state.nullable(), receipt: followUp.nullable(),
+    conversationTitle: z.string(),
+  }),
+});
 export const saveState = defineRpc({
   name: "chathtml.save",
   input: address.extend({ state: stateInput }),

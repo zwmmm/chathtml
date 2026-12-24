@@ -6,6 +6,8 @@ import type { RpcOutput } from "@getpaseo/plugin";
 import { z } from "zod";
 import { followUp, readCard, saveState, sendFollowUp, stateInput, type ConfirmedMessage, type DeliveryStatus, type Reference } from "../shared/cards";
 import { buildDocument, frameTheme } from "./document";
+import { useMessages } from "./messages";
+import type { MessageKey } from "./copy";
 import { PreviewLoading, useReduceMotion } from "./preview-loading";
 
 const request = z.strictObject({
@@ -21,7 +23,7 @@ type Confirmation =
 type CardProps = PluginTimelineItemProps<Reference | { pending: true }>;
 type Snapshot = RpcOutput<typeof readCard>;
 
-function nonce() {
+export function nonce() {
   // The id is for deduplication, not authorization. Native hosts may not expose randomUUID.
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (type) => {
     const random = Math.floor(Math.random() * 16);
@@ -64,13 +66,13 @@ declare const window: {
   };
 };
 
-function readFont() {
+export function readFont() {
   if (typeof window === "undefined" || !window.document) return "";
   const font = window.document.documentElement.style.getPropertyValue("--paseo-ui-font").trim();
   return window.CSS?.supports("font-family", font) === false ? "" : font;
 }
 
-function subscribeFont(update: () => void) {
+export function subscribeFont(update: () => void) {
   if (typeof window === "undefined" || !window.document || !window.MutationObserver) return () => {};
   const observer = new window.MutationObserver(update);
   observer.observe(window.document.documentElement, { attributes: true, attributeFilter: ["style"] });
@@ -142,6 +144,7 @@ function useDisclosure(expanded: boolean) {
 }
 
 function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
+  const { t, locale } = useMessages();
   const card = "pending" in data ? null : data;
   const read = useRpc(readCard);
   const readRef = useRef(read);
@@ -157,12 +160,12 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
   const [conversationTitle, setConversationTitle] = useState(agentId);
   const [loaded, setLoaded] = useState<{ snapshot: Snapshot; document: string } | null>(null);
   const [frameReady, setFrameReady] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageKey | "">("");
   const [showLoading, setShowLoading] = useState(!card);
   const firstRead = useRef(true);
   const saveTail = useRef<Promise<void>>(Promise.resolve());
   const font = useSyncExternalStore(subscribeFont, readFont, () => "");
-  const appearance = frameTheme(theme, font);
+  const appearance = frameTheme(theme, font, locale);
   const currentAppearance = useRef(appearance);
   currentAppearance.current = appearance;
 
@@ -174,7 +177,7 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
     setError("");
     const timer = setTimeout(() => {
       active = false;
-      setError("读取卡片超时。请重试。");
+      setError("readTimeout");
     }, 30_000);
     void saveTail.current.then(() => {
       if (active) return readRef.current({ agentId, card: identity });
@@ -198,7 +201,7 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
         ),
       });
     }).catch(() => {
-      if (active) setError("无法读取卡片。请检查连接或引用后重试。");
+      if (active) setError("readFailed");
     }).finally(() => clearTimeout(timer));
     return () => {
       active = false;
@@ -218,7 +221,7 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
 
   useEffect(() => {
     if (viewingReceipt || !loaded || frameReady || error) return;
-    const timer = setTimeout(() => setError("卡片加载超时。请重试。"), 30_000);
+    const timer = setTimeout(() => setError("loadTimeout"), 30_000);
     return () => clearTimeout(timer);
   }, [viewingReceipt, loaded, frameReady, error]);
 
@@ -228,8 +231,8 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
     setExpanded(false);
   }
 
-  const title = card ? card.title ?? card.id : "HTML 预览";
-  const status = viewingReceipt ? "已发送" : "";
+  const title = card ? card.title ?? card.id : t("preview");
+  const status = viewingReceipt ? t("sent") : "";
   const summary = viewingReceipt
     ? receipt?.title?.replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").trim().slice(0, 80)
     : undefined;
@@ -256,7 +259,7 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
       backgroundColor: palette.surface, overflow: "hidden",
     }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
-        accessibilityLabel={[expanded ? "收起" : "展开", title, status, summary].filter(Boolean).join("，")}
+        accessibilityLabel={[expanded ? t("collapse") : t("expand"), title, status, summary].filter(Boolean).join(", ")}
         onPress={() => {
           if (viewingReceipt && loaded?.document) setLoaded({ snapshot: loaded.snapshot, document: "" });
           setExpanded((open) => !open);
@@ -300,22 +303,22 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
                   alignItems: compact ? "flex-start" : "center", gap: 8,
                 }}>
                   <View style={{ flexShrink: 1, flexGrow: 1 }}>
-                    <Text style={{ color: palette.secondary, fontSize: small, marginBottom: 4 }}>已发送到{conversationTitle}</Text>
+                    <Text style={{ color: palette.secondary, fontSize: small, marginBottom: 4 }}>{t("sentTo")}{conversationTitle}</Text>
                     <Text selectable style={{ color: palette.text, fontSize: base, lineHeight: Math.round(base * 1.55) }}>{receipt.prompt}</Text>
                   </View>
-                  {error ? <Button label="重试" action={retry} color={palette.success} /> : null}
-                  {loaded && <Button label={loaded.snapshot.current ? "重新调整" : "查看卡片"} action={() => {
+                  {error ? <Button label={t("retry")} action={retry} color={palette.success} /> : null}
+                  {loaded && <Button label={loaded.snapshot.current ? t("again") : t("view")} action={() => {
                     setLoaded(null);
                     setViewingReceipt(false);
                   }} color={palette.success} />}
                 </View>
               : <View style={{ paddingHorizontal: inset, paddingVertical: 12 }}>
                   {!canDisplay
-                    ? <Text style={{ color: palette.secondary }}>此客户端无法显示 HTML 卡片。</Text>
+                    ? <Text style={{ color: palette.secondary }}>{t("unsupported")}</Text>
                     : error
                       ? <View style={{ alignItems: "flex-start", gap: 6 }}>
-                          <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text>
-                          <Button label="重试" action={retry} color={palette.success} />
+                          <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{t(error)}</Text>
+                          <Button label={t("retry")} action={retry} color={palette.success} />
                         </View>
                       : loading && showLoading ? <PreviewLoading {...palette} fontSize={label} reduceMotion={disclosure.reduceMotion} /> : null}
                   {canDisplay && card && loaded && !error && (
@@ -341,21 +344,16 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
 function LiveFrame({ expanded, agentId, card, theme, appearance, document, current, conversationTitle, onLoad, onError, queueSave, onSent }: {
   expanded: boolean; appearance: ReturnType<typeof frameTheme>;
   agentId: string; card: Reference; theme: CardProps["theme"]; document: string; current: boolean;
-  conversationTitle: string; onLoad: () => void; onError: (error: string) => void;
+  conversationTitle: string; onLoad: () => void; onError: (error: MessageKey) => void;
   queueSave: (work: () => Promise<void>) => void;
   onSent: (message: ConfirmedMessage) => void;
 }) {
+  const { t } = useMessages();
   const save = useRpc(saveState);
-  const send = useRpc(sendFollowUp);
   const frame = useRef<HtmlFrameHandle>(null);
   const ready = useRef(false);
   const highestId = useRef(0);
-  const waiting = useRef<Confirmation | null>(null);
-  const confirming = useRef(false);
-  const [dialog, setDialog] = useState<Confirmation | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [sendError, setSendError] = useState("");
-  const [delivery, setDelivery] = useState<DeliveryStatus | null>(null);
+  const { modal, ask, waiting } = useConfirmation(agentId, card, theme, conversationTitle, onSent, reply);
   const appearanceKey = JSON.stringify(appearance);
 
   useEffect(() => {
@@ -381,13 +379,13 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
     highestId.current = id;
     if (type === "save") {
       const state = stateInput.safeParse(payload);
-      if (!current || !state.success) return reply(id, false, "未保存。历史版本或状态格式不可用。");
+      if (!current || !state.success) return reply(id, false, t("badState"));
       queueSave(async () => {
         try {
           await save({ agentId, card, state: state.data });
           reply(id, true);
         } catch {
-          reply(id, false, "未保存。请检查连接、状态大小或卡片版本。");
+          reply(id, false, t("saveFailed"));
         }
       });
       return;
@@ -396,12 +394,40 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
     const message = type === "send" ? followUp.safeParse(payload) : null;
     const link = type === "external" ? externalLink.safeParse(payload) : null;
     if (link?.success) {
-      waiting.current = { type: "external", id, href: link.data.href };
+      ask({ type: "external", id, href: link.data.href });
     } else if (current && message?.success) {
-      waiting.current = { type: "send", id, message: message.data, requestId: nonce(), attempt: 1 };
+      ask({ type: "send", id, message: message.data, requestId: nonce(), attempt: 1 });
     } else {
-      return reply(id, false, "请求无效或卡片已成为历史版本。");
+      return reply(id, false, t("badRequest"));
     }
+  }
+
+  return (
+    <>
+      <HtmlFrame ref={frame} html={document} csp={{ resourceDomains: [], connectDomains: [] }}
+        onMessage={onMessage} onLoad={onLoad} onError={({ type }) => onError(type === "navigation"
+          ? "navigation"
+          : "loadFailed")} />
+      {modal}
+    </>
+  );
+}
+
+export function useConfirmation(agentId: string, card: Reference | undefined, theme: CardProps["theme"],
+  conversationTitle: string, onSent: (message: ConfirmedMessage) => void,
+  reply?: (id: number, result: boolean, error?: string) => void) {
+  const { t } = useMessages();
+  const send = useRpc(sendFollowUp);
+  const waiting = useRef<Confirmation | null>(null);
+  const confirming = useRef(false);
+  const [dialog, setDialog] = useState<Confirmation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sendError, setSendError] = useState<MessageKey | "">("");
+  const [delivery, setDelivery] = useState<DeliveryStatus | null>(null);
+
+  function ask(operation: Confirmation) {
+    if (!card || waiting.current) return;
+    waiting.current = operation;
     setSendError("");
     setDelivery(null);
     setDialog(waiting.current);
@@ -411,17 +437,17 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
     const operation = waiting.current;
     waiting.current = null;
     setDialog(null);
-    if (operation) reply(operation.id, result, error);
+    if (operation) reply?.(operation.id, result, error);
   }
 
   function dismiss() {
     if (confirming.current) return;
-    close(false, delivery === "unknown" ? "送达状态未知，请核对原会话及其队列。" : undefined);
+    close(false, delivery === "unknown" ? t("verifyDelivery") : undefined);
   }
 
   async function confirm() {
     const operation = waiting.current;
-    if (!operation || confirming.current || delivery === "unknown" || delivery === "unavailable") return;
+    if (!card || !operation || confirming.current || delivery === "unknown" || delivery === "unavailable") return;
     confirming.current = true;
     setBusy(true);
     setSendError("");
@@ -442,7 +468,7 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
       if (operation.type === "send") onSent(operation.message);
     } catch {
       if (operation.type === "send") setDelivery("unknown");
-      else setSendError("无法打开链接。");
+      else setSendError("linkFailed");
     } finally {
       confirming.current = false;
       setBusy(false);
@@ -451,10 +477,10 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
 
   const deliveryMessage = {
     sent: "",
-    not_accepted: "宿主尚未发送此草稿。连接恢复后可以重试。",
-    queue_unavailable: "宿主未接受消息，且暂时无法排队。可保留草稿重试，或复制后等原会话空闲再手动发送。",
-    unknown: "送达状态未知。请核对原会话及其队列，避免重复发送。",
-    unavailable: "会话或卡片版本已不可发送。草稿可复制。",
+    not_accepted: t("notAccepted"),
+    queue_unavailable: t("queueUnavailable"),
+    unknown: t("unknownDelivery"),
+    unavailable: t("unavailable"),
   }[delivery ?? "sent"];
   const canConfirm = delivery !== "unknown" && delivery !== "unavailable";
 
@@ -463,20 +489,16 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
     if (operation?.type !== "send") return;
     try {
       await copyText(operation.message.prompt);
-      setSendError("已复制草稿。");
+      setSendError("copied");
     } catch {
-      setSendError("无法复制草稿。可选择并复制上方文字。");
+      setSendError("copyFailed");
     }
   }
 
   const palette = cardPalette(theme);
-  return (
+  const modal = (
     <>
-      <HtmlFrame ref={frame} html={document} csp={{ resourceDomains: [], connectDomains: [] }}
-        onMessage={onMessage} onLoad={onLoad} onError={({ type }) => onError(type === "navigation"
-          ? "卡片不能跳转到其他网页。请重新加载卡片。"
-          : "卡片内容或依赖加载失败。")} />
-      {dialog && <Modal open title={dialog.type === "send" ? "发送到当前对话？" : "打开外部链接"}
+      {dialog && <Modal open title={dialog.type === "send" ? t("sendTitle") : t("linkTitle")}
         onOpenChange={(open) => { if (!open) dismiss(); }}>
         <Modal.Content>
           {dialog.type === "send" && (
@@ -494,17 +516,18 @@ function LiveFrame({ expanded, agentId, card, theme, appearance, document, curre
             </Text>
           </View>
           {deliveryMessage && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.statusWarning }}>{deliveryMessage}</Text>}
-          {sendError && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.foregroundMuted }}>{sendError}</Text>}
+          {sendError && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.foregroundMuted }}>{t(sendError)}</Text>}
           <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
-            <Button label={delivery ? "关闭" : "取消"} action={dismiss} disabled={busy} color={palette.text} borderColor={palette.border} />
+            <Button label={delivery ? t("close") : t("cancel")} action={dismiss} disabled={busy} color={palette.text} borderColor={palette.border} />
             {dialog.type === "send" && (delivery === "queue_unavailable" || delivery === "unavailable") &&
-              <Button label="复制草稿" action={() => { void copyDraft(); }} disabled={busy} color={theme.colors.accent} />}
+              <Button label={t("copy")} action={() => { void copyDraft(); }} disabled={busy} color={theme.colors.accent} />}
             {canConfirm && <Button
-              label={dialog.type === "external" ? "确认打开" : busy ? "正在发送…" : delivery ? "重试发送" : "确认发送"}
+              label={dialog.type === "external" ? t("open") : busy ? t("sending") : delivery ? t("retrySend") : t("confirm")}
               action={() => { void confirm(); }} disabled={busy} color={palette.onActive} backgroundColor={palette.active} />}
           </View>
         </Modal.Content>
       </Modal>}
     </>
   );
+  return { modal, ask, waiting };
 }

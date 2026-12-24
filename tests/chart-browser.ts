@@ -187,6 +187,12 @@ async function main() {
     assert.ok(await panel.locator("[role=tooltip]").evaluate((el: {scrollTop: number}) => el.scrollTop > 0));
     await update({ ...line, rows: [] });
     assert.match(await panel.locator("main").innerText(), /No data/);
+    for (const [locale, expected] of [["zh-CN","暂无数据"],["en","No data"]]) {
+      const appearance = { ...theme(true), locale };
+      await page.evaluate(`frames[0].postMessage(${JSON.stringify({ channel: "chathtml-host", type: "theme", appearance })}, '*')`);
+      await frame.waitForSelector(`html[lang="${locale}"]`);
+      assert.ok((await panel.locator("main").innerText()).includes(expected), expected);
+    }
     await panel.screenshot({ path: resolve(evidence, "empty.png") });
     await frame.evaluate("window.chartErrors = []; window.addEventListener('error', e => chartErrors.push(e.message))");
     for (const invalid of [{ charts: [line, line] }, { ...line, rows: [[1]] },

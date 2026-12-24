@@ -5,7 +5,7 @@ description: "Create visualizations and interactive tools directly in conversati
 
 # Visualize
 
-Resolve relative paths from this package’s `skills/visualize/` directory (`<skill-dir>`). If unavailable locally, call `chathtml_read_skill` with no arguments for this guide or with a relative Markdown path such as `{"path":"charts/line.md"}` for a relevant chapter. Reuse material already in context. Only run bundled scripts if the package is locally accessible.
+Resolve relative paths from this package’s `skills/visualize/` directory (`<skill-dir>`). If unavailable locally, call `chathtml_read_skill` with `{"skill":"visualize"}` for this guide or with a relative Markdown path such as `{"path":"charts/line.md"}` for a relevant chapter. Reuse material already in context. Only run bundled scripts if the package is locally accessible.
 
 - Follow the user’s tool choice and the project workflow. Keep existing artifacts, formal deliverables, shared pages and design reviews in Artideck. Show a given result only once.
 - A request for a new standalone file, website, app page, component, or other project change is not an in-conversation visualization request, even when the deliverable contains charts or interactive content.

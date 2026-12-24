@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Text, View } from "react-native";
+import { useMessages } from "./messages";
 import { Icon } from "@getpaseo/plugin/client/ui";
 
 export function useReduceMotion() {
@@ -16,6 +17,7 @@ export function useReduceMotion() {
 export function PreviewLoading({ surface, subtle, secondary, fontSize, reduceMotion }: {
   surface: string; subtle: string; secondary: string; fontSize: number; reduceMotion: boolean;
 }) {
+  const { t } = useMessages();
   const [position] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -30,11 +32,11 @@ export function PreviewLoading({ surface, subtle, secondary, fontSize, reduceMot
 
   const translateX = position.interpolate({ inputRange: [0, 1], outputRange: [-120, width] });
   return (
-    <View accessibilityRole="progressbar" accessibilityLabel="正在生成预览"
+    <View accessibilityRole="progressbar" accessibilityLabel={t("loading")}
       accessibilityLiveRegion="polite" style={{ gap: 12, paddingVertical: 4 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
         <Icon name="Sparkles" size={16} color={secondary} />
-        <Text style={{ color: secondary, fontSize, lineHeight: Math.round(fontSize * 1.55) }}>正在生成预览…</Text>
+        <Text style={{ color: secondary, fontSize, lineHeight: Math.round(fontSize * 1.55) }}>{t("loading")}</Text>
       </View>
       <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={{ gap: 10, overflow: "hidden" }}>

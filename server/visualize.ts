@@ -45,4 +45,4 @@ export const visualizeFiles = [
   "widgets/waterfall.md",
 ];
 
-export const visualizeInventory = { version: visualizeVersion, files: visualizeFiles };
+export const visualizeInventory = { name: "visualize" as const, version: visualizeVersion, files: visualizeFiles };

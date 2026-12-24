@@ -4,10 +4,10 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { reference } from "../shared/cards";
 
-export function transformReply(text: string, phase: "streaming" | "complete"): PluginTimelineTransformResult | undefined {
+export function transformReply(text: string, phase: "streaming" | "complete", messageId?: string): PluginTimelineTransformResult | undefined {
   const marker = "::chathtml{";
   const streaming = phase === "streaming";
-  if (!text.includes(marker) && !(streaming && /(?:^|\n) {0,3}::[a-z]{0,8}$/.test(text))) return;
+  if (!text.includes("openblocks") && !text.includes("chathtml") && !(streaming && /(?:^|\n) {0,3}::[a-z]{0,8}$/.test(text))) return;
   const blocks = fromMarkdown(text, {
     extensions: [gfm()],
     mdastExtensions: [gfmFromMarkdown()],
@@ -18,6 +18,7 @@ export function transformReply(text: string, phase: "streaming" | "complete"): P
   });
   const items: PluginTimelineTransformResult["items"] = [];
   let previous = 0;
+  let native = false;
   function addMarkdown(end: number) {
     const chunk = text.slice(previous, end);
     if (!chunk.trim()) return;
@@ -29,7 +30,23 @@ export function transformReply(text: string, phase: "streaming" | "complete"): P
   }
 
   for (const block of blocks) {
-    if (block.type !== "paragraph" || !block.position) continue;
+    if (!block.position) continue;
+    if (block.type === "code" && (block.lang === "chathtml" || block.lang === "openblocks" || block.lang === "chathtml-ui") && !block.meta) {
+      const { start, end } = block.position;
+      if (start.offset === undefined || end.offset === undefined) continue;
+      const raw = text.slice(start.offset, end.offset);
+      const fence = /^(`{3,}|~{3,})/.exec(raw)?.[1];
+      if (!fence) continue;
+      const closed = raw.slice(raw.lastIndexOf("\n") + 1).trim().startsWith(fence);
+      addMarkdown(start.offset);
+      items.push({ type: "plugin", kind: block.lang === "chathtml-ui" ? "ui" : "jsx", version: 1, data: {
+        source: block.value, pending: streaming && !closed && !text.slice(end.offset).trim(),
+      } });
+      previous = end.offset;
+      native = true;
+      continue;
+    }
+    if (block.type !== "paragraph") continue;
     const start = block.position.start.offset;
     const end = block.position.end.offset;
     if (start === undefined || end === undefined) continue;
@@ -68,5 +85,8 @@ export function transformReply(text: string, phase: "streaming" | "complete"): P
 
   if (items.length === 0) return;
   addMarkdown(text.length);
+  if (native) return { items: [{ type: "plugin", kind: "native", version: 1, id: "native",
+    data: { streaming, ...(messageId && { messageId }), parts: items.map(({ kind, data }) => ({ kind, data })) },
+  }] };
   return { items };
 }
