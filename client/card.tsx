@@ -61,6 +61,7 @@ export function ChatCard(props: CardProps) {
 type FontRoot = { style: { getPropertyValue(name: string): string } };
 declare const window: {
   document?: { documentElement: FontRoot };
+  WheelEvent?: new (type: "wheel", options: { bubbles: boolean; deltaY: number }) => Event;
   CSS?: { supports(property: string, value: string): boolean };
   MutationObserver?: new (update: () => void) => {
     observe(root: FontRoot, options: { attributes: boolean; attributeFilter: string[] }): void;
@@ -79,6 +80,12 @@ export function subscribeFont(update: () => void) {
   const observer = new window.MutationObserver(update);
   observer.observe(window.document.documentElement, { attributes: true, attributeFilter: ["style"] });
   return () => observer.disconnect();
+}
+
+function notifyScrollUp(view: View | null) {
+  if (Platform.OS !== "web" || !window.WheelEvent || !(view instanceof EventTarget)) return;
+  // The browser already scrolls the chat. Only signal that it should stop following new messages.
+  view.dispatchEvent(new window.WheelEvent("wheel", { bubbles: true, deltaY: -1 }));
 }
 
 function cardPalette({ colors }: CardProps["theme"]) {
@@ -105,6 +112,7 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
   const [error, setError] = useState<MessageKey | "">("");
   const [showLoading, setShowLoading] = useState(!card);
   const firstRead = useRef(true);
+  const container = useRef<View>(null);
   const saveTail = useRef<Promise<void>>(Promise.resolve());
   const font = useSyncExternalStore(subscribeFont, readFont, () => "");
   const appearance = frameTheme(theme, font, locale);
@@ -200,14 +208,13 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
           <>
             {loading && showLoading && <PreviewLoading {...palette} fontSize={look.small.fontSize} />}
             {card && loaded && (
-              <View style={frameReady ? undefined : { position: "absolute", left: inset, right: inset,
+              <View ref={container} style={frameReady ? undefined : { position: "absolute", left: inset, right: inset,
                   opacity: 0, pointerEvents: "none", ...Platform.select({ web: { visibility: "hidden" } }) }}
                 accessibilityElementsHidden={!frameReady} importantForAccessibility={frameReady ? "auto" : "no-hide-descendants"}>
                 <LiveFrame key={attempt} agentId={agentId} card={card} theme={theme} appearance={appearance}
                   document={loaded.document} current={loaded.snapshot.current} conversationTitle={conversationTitle}
-                  onLoad={() => setFrameReady(true)} onError={setError} queueSave={(work) => {
-                    saveTail.current = saveTail.current.then(work);
-                  }} onSent={setReceipt} />
+                  onScrollUp={() => notifyScrollUp(container.current)} onLoad={() => setFrameReady(true)} onError={setError}
+                  queueSave={(work) => { saveTail.current = saveTail.current.then(work); }} onSent={setReceipt} />
               </View>
             )}
           </>
@@ -217,10 +224,11 @@ function CardInstance({ agentId, item: { data }, theme, layout }: CardProps) {
   );
 }
 
-function LiveFrame({ agentId, card, theme, appearance, document, current, conversationTitle, onLoad, onError, queueSave, onSent }: {
+function LiveFrame({ agentId, card, theme, appearance, document, current, conversationTitle, onScrollUp, onLoad, onError, queueSave, onSent }: {
   appearance: ReturnType<typeof frameTheme>;
   agentId: string; card: Reference; theme: CardProps["theme"]; document: string; current: boolean;
   conversationTitle: string; onLoad: () => void; onError: (error: MessageKey) => void;
+  onScrollUp: () => void;
   queueSave: (work: () => Promise<void>) => void;
   onSent: (message: ConfirmedMessage) => void;
 }) {
@@ -243,8 +251,10 @@ function LiveFrame({ agentId, card, theme, appearance, document, current, conver
   }
 
   function onMessage(value: unknown) {
-    if ((value as { channel?: unknown; type?: unknown } | null)?.channel === "chathtml" &&
-        (value as { type?: unknown }).type === "ready") {
+    const envelope = value as { channel?: unknown; type?: unknown } | null;
+    if (envelope?.channel !== "chathtml") return;
+    if (envelope.type === "scroll-up" && ready.current) return onScrollUp();
+    if (envelope.type === "ready") {
       ready.current = true;
       frame.current?.postMessage({ channel: "chathtml-host", type: "theme", appearance });
       return;

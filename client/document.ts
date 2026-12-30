@@ -83,6 +83,18 @@ const visualization = initial.bindings && Object.freeze({
     return () => { active = false; };
   }
 });
+// Let the chat receive upward intent before the browser scrolls its viewport.
+window.addEventListener("wheel", (event) => {
+  if (!event.isTrusted || event.defaultPrevented || event.ctrlKey || event.deltaY >= 0 || window.scrollY > 0) return;
+  for (const node of event.composedPath()) {
+    if (!(node instanceof Element) || node.scrollHeight <= node.clientHeight) continue;
+    const style = getComputedStyle(node);
+    if (["auto", "scroll"].includes(style.overflowY) &&
+        (node.scrollTop > 0 || style.overscrollBehaviorY !== "auto")) return;
+  }
+  window.parent.postMessage({ channel: "chathtml", type: "scroll-up" }, "*");
+}, { passive: false });
+
 window.addEventListener("pagehide", () => {
   for (const operation of pending.values()) clearTimeout(operation.timeout);
   pending.clear();

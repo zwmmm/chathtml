@@ -99,6 +99,31 @@ async function main() {
     assert.equal(await frame.evaluate("window.available"), "function");
     assert.equal(await page.evaluate("typeof window.mountChart"), "undefined");
     assert.equal(await frame.evaluate("self.origin"), "null");
+    await page.evaluate(`window.scrollRequests = 0;
+      window.addEventListener("message", ({ data }) => {
+        if (data?.channel === "chathtml" && data.type === "scroll-up") scrollRequests++;
+      });`);
+    const waitForScroll = (y: number) => frame.waitForFunction(
+      (top: number) => (globalThis as unknown as { scrollY: number }).scrollY === top, y);
+    await page.mouse.move(180, 180);
+    await page.mouse.wheel(0, 160);
+    await waitForScroll(160);
+    await page.mouse.wheel(0, -60);
+    await waitForScroll(100);
+    assert.equal(await page.evaluate("scrollRequests"), 0);
+    await frame.evaluate("scrollTo(0, 0)");
+    await waitForScroll(0);
+    await page.evaluate("document.body.style.paddingTop = '120px'; scrollTo(0, 120)");
+    await page.waitForFunction("scrollY === 120");
+    await page.evaluate(`window.addEventListener("scroll", function record() {
+      if (scrollY >= 120) return;
+      window.requestsAtScroll = scrollRequests;
+      window.removeEventListener("scroll", record);
+    });`);
+    await page.mouse.wheel(0, -60);
+    await page.waitForFunction("scrollY === 60 && window.requestsAtScroll !== undefined");
+    assert.equal(await page.evaluate("window.requestsAtScroll"), 1);
+    await page.evaluate("document.body.style.paddingTop = ''");
     const panel = frame.locator("#line");
     const update = async (config: unknown) => frame.evaluate(`plots[0].config = ${JSON.stringify(config)}; void 0`);
     async function checkBounds() {
