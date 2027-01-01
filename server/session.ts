@@ -17,7 +17,7 @@ export async function sessionGuidance(
   if (packageDirectory && canUseTools && !disabledTools.includes(readName)) {
     tools.push(defineAgentTool({
       name: readName,
-      description: "Load ChatHTML for in-chat interaction (no arguments), or Visualize for complex or requested HTML (skill: visualize). A relative path selects a Visualize chapter.",
+      description: "Read ChatHTML by default. For complex or requested HTML use visualize or a relative chapter path.",
       input: z.strictObject({
         skill: z.enum(["chathtml", "visualize"]).optional(),
         path: z.string().max(240).optional(),
@@ -30,7 +30,7 @@ export async function sessionGuidance(
       },
     }));
     if (appendSystemPrompt) {
-      guidance = "For in-chat interactive previews or controls, load the ChatHTML skill with chathtml_read_skill() unless already in context.";
+      guidance = "For interactive chat previews or controls call chathtml_read_skill() unless already loaded.";
     }
   } else if (packageDirectory && appendSystemPrompt && request.labels["chathtml/local-skill-readable"] === "true") {
     const skill = await loadSkill(packageDirectory, chathtmlInventory).catch(() => null);
