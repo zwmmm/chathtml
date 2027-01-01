@@ -4,11 +4,12 @@ import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { defineAgentTool, type AgentToolContext, type PluginSessionOpenRequest } from "@getpaseo/plugin/server";
+import { defineAgentTool, type AgentToolContext, type PluginServerContext, type PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { loadSkill } from "../server/skill";
 import { visualizeInventory } from "../server/visualize";
 import { sessionGuidance } from "../server/session";
+import contribute from "../index.server";
 
 const documents = {
   "SKILL.md": "Fixture entry\n\n[chapter](charts/test.md)\n",
@@ -140,4 +141,39 @@ test("skill discovery respects host capabilities and the local path opt-in", asy
   const missing = await sessionGuidance(local, register, null);
   assert.deepEqual(missing.tools.map(({ name }) => name), ["chathtml_register"]);
   assert.equal(missing.guidance, undefined);
+});
+
+test("registration keeps field limits off the wire and enforces them before saving", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "chathtml-tools-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const previous = process.env.PASEO_HOME;
+  const paseo = { agents: {
+    subscribe: () => () => {},
+    list: async () => ({ subscription: { release: async () => {} } }),
+  } };
+  let open!: (input: { request: PluginSessionOpenRequest }, ctx: { paseo: typeof paseo }) => Promise<PluginSessionOpenRequest>;
+  process.env.PASEO_HOME = home;
+  try {
+    const dispose = contribute({
+      handle() {},
+      addHook(_event: string, callback: typeof open) { open = callback; return () => {}; },
+    } as unknown as PluginServerContext);
+    t.after(dispose);
+  } finally {
+    if (previous === undefined) delete process.env.PASEO_HOME;
+    else process.env.PASEO_HOME = previous;
+  }
+  const capabilities = { ...request.capabilities, disabledTools: ["chathtml_read_skill", "chathtml_get_state"] };
+  const { tools } = await open({ request: { ...request, capabilities } }, { paseo });
+  assert.deepEqual(tools.map(({ name }) => name), ["chathtml_register"]);
+  const [tool] = tools;
+  assert.ok(JSON.stringify(z.toJSONSchema(tool.input, { io: "input" })).length < 365);
+  const ctx = { ...context, agent: { id: request.agentId } } as AgentToolContext;
+  const call = (fields: object) => tool.execute(tool.input.parse({ html: '<div id="a">OK</div>', ...fields }), ctx);
+  for (const fields of [{ id: "../bad" }, { title: " " }, { inheritState: 0 }, { path: "also.html" }]) {
+    assert.equal((await call(fields)).isError, true);
+  }
+  const result = await call({ id: "sample", title: "Sample" });
+  assert.match(result.text!, /^::chathtml/);
+  assert.equal(JSON.parse(result.text!.slice("::chathtml".length)).version, 1);
 });
